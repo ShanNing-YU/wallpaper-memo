@@ -1,0 +1,30 @@
+name: Release
+
+# build.yml 构建成功后自动把 exe 挂到同 tag 的 Release 页
+on:
+  workflow_run:
+    workflows: ['Build Windows']
+    types: [completed]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.event.workflow_run.conclusion == 'success' && startsWith(github.event.workflow_run.head_branch, 'v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-${{ github.event.workflow_run.head_branch }}
+          path: dist
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Attach to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.workflow_run.head_branch }}
+          generate_release_notes: true
+          files: dist/*.exe
