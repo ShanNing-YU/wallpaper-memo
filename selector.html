@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; }
+    #tip {
+      position: fixed; top: 14%; left: 50%; transform: translateX(-50%);
+      background: rgba(20,26,36,.9); color: #eaf2fc;
+      padding: 12px 22px; border-radius: 12px;
+      font-family: 'Microsoft YaHei', sans-serif; font-size: 15px;
+      border: 1px solid rgba(127,184,255,.4);
+      box-shadow: 0 8px 30px rgba(0,0,0,.5);
+      pointer-events: none; z-index: 10;
+    }
+    #mask {
+      position: fixed; inset: 0;
+      background: rgba(0,10,30,.18);
+      cursor: crosshair;
+    }
+    #box {
+      position: fixed;
+      border: 2px dashed #7fb8ff;
+      background: rgba(127,184,255,.16);
+      border-radius: 8px;
+      display: none;
+      pointer-events: none;
+    }
+    #confirm {
+      position: fixed;
+      display: none;
+      z-index: 20;
+      padding: 10px 16px;
+      background: #7fb8ff; color: #10233c;
+      border: none; border-radius: 10px;
+      font-size: 14px; font-weight: 700;
+      font-family: 'Microsoft YaHei', sans-serif;
+      cursor: pointer;
+      box-shadow: 0 6px 24px rgba(0,0,0,.4);
+    }
+    #cancel {
+      position: fixed; bottom: 26px; left: 50%; transform: translateX(-50%);
+      z-index: 20;
+      padding: 8px 20px;
+      background: rgba(20,26,36,.85); color: #cfd8e3;
+      border: 1px solid rgba(255,255,255,.2); border-radius: 10px;
+      font-size: 13px; cursor: pointer;
+      font-family: 'Microsoft YaHei', sans-serif;
+    }
+  </style>
+</head>
+<body>
+  <div id="mask"></div>
+  <div id="tip">按住鼠标拖一个框 — 松手后点「✓ 就在这里弹出」确认</div>
+  <div id="box"></div>
+  <button id="confirm">✓ 就在这里弹出</button>
+  <button id="cancel">取消（Esc）</button>
+  <script src="selector.js"></script>
+</body>
+</html>

@@ -1,0 +1,104 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  width: 100%; height: 100%;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+  cursor: grab;
+}
+body:active { cursor: grabbing; }
+#petWrap {
+  position: relative;
+  width: 100%; height: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+#petImg {
+  width: 128px;
+  position: absolute;
+  left: calc(50% - 64px);
+  bottom: 2px;
+  z-index: 3;
+  transform-origin: 50% 100%;
+  -webkit-user-drag: none;
+  filter: drop-shadow(0 3px 6px rgba(0,0,0,.35));
+  cursor: grab;
+}
+body.stage #petWrap { cursor: default; }
+body.stage #petImg { cursor: pointer; }
+
+/* ---- 气泡 ---- */
+#bubble {
+  position: absolute;
+  bottom: 58%;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 300px;
+  padding: 7px 12px;
+  background: rgba(252, 252, 250, .96);
+  color: #333;
+  font-size: 13px;
+  font-family: 'Microsoft YaHei', sans-serif;
+  line-height: 1.45;
+  border-radius: 10px;
+  border: 1px solid rgba(0,0,0,.08);
+  box-shadow: 0 4px 16px rgba(0,0,0,.25);
+  white-space: nowrap;
+  z-index: 10;
+  animation: bubblePop .35s cubic-bezier(.2, 1.6, .4, 1) 1;
+  transform-origin: 50% 100%;
+  pointer-events: none;
+}
+#bubble::after {
+  content: '';
+  position: absolute;
+  bottom: -6px; left: 50%;
+  transform: translateX(-50%);
+  border: 6px solid transparent;
+  border-top-color: rgba(252,252,250,.96);
+  border-bottom: none;
+}
+@keyframes bubblePop {
+  0% { transform: translateX(-50%) scale(0); }
+  100% { transform: translateX(-50%) scale(1); }
+}
+#bubble[hidden] { display: none; }
+#bubble.wide { white-space: normal; width: max-content; max-width: 300px; }
+
+#zzz {
+  position: absolute;
+  top: 6%; right: 14%;
+  font-size: 20px;
+  animation: zzzFloat 2.2s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes zzzFloat {
+  0%, 100% { transform: translateY(0) scale(1); opacity: .9; }
+  50% { transform: translateY(-8px) scale(1.15); opacity: .5; }
+}
+#zzz[hidden] { display: none; }
+
+#hand { position: absolute; z-index: 6; pointer-events: none; }
+#hand svg { display: block; }
+
+/* 简笔画手自适应：暗壁纸→反色成白色线条手；亮壁纸→保持黑线 */
+
+
+
+/* 手轮廓颜色自适应：暗壁纸=暖白线，亮壁纸=暖黑线 */
+#hand { color: #35312B; }
+body.dark-bg #hand { color: #F2EFE6; }
+body.light-bg #hand { color: #35312B; }
+
+#hand svg { filter: drop-shadow(0 3px 8px rgba(0,0,0,.28)); }
+
+/* 纸上文字（猫爪剧本：待办直接写在展开的纸条上） */
+#paperText {
+  position: absolute;
+  left: 24px; top: 46px; width: 152px;
+  opacity: 0;
+  pointer-events: none;
+}
+#paperTitle { font-size: 14px; font-weight: 700; color: #4A4436; line-height: 1.35; }
+#paperNote { font-size: 11px; color: #6B6455; margin-top: 5px; line-height: 1.4; }

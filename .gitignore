@@ -1,0 +1,16 @@
+# 依赖与运行时（用户 npm install 自取）
+node_modules/
+runtime/
+
+# 本地数据与日志（全部个人信息在这里）
+data/
+logs/*.log
+logs/ui_test_result.json
+
+# 系统垃圾
+Thumbs.db
+.DS_Store
+
+# 本机个人路径的调试脚本（不入库）
+restart_app.cmd
+shot.cmd

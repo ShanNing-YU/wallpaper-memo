@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:">
+  <link rel="stylesheet" href="style.css">
+  <title>桌面备忘录</title>
+</head>
+<body>
+  <div id="app">
+    <header id="titlebar">
+      <div class="tb-left"><span class="logo">📋</span><span class="tb-title">桌面备忘录</span>
+        <button id="btnMode" class="tb-mode" title="切换 贴壁纸/普通 窗口模式">📌<span class="label"> 贴壁纸</span></button>
+        <button id="btnRules" class="tb-mode" title="管理提醒规则">⚡<span class="label"> 规则</span></button>
+        <button id="btnSettings" class="tb-mode" title="设置">⚙<span class="label"> 设置</span></button>
+      </div>
+      <div class="tb-right">
+        <button id="btnMin" class="tb-btn" title="最小化">—</button>
+        <button id="btnHide" class="tb-btn" title="收到托盘">⏏</button>
+        <button id="btnClose" class="tb-btn tb-close" title="隐藏到托盘">✕</button>
+      </div>
+    </header>
+    <div id="main">
+      <aside id="sidebar">
+        <input id="searchBox" placeholder="🔍 搜索（Ctrl+F）" autocomplete="off">
+        <div id="sideTabs">
+          <button class="side-tab active" data-tab="notes" style="display:none">📝 笔记</button>
+          <button class="side-tab" data-tab="todos">✅ 待办<span id="todoBadge" hidden></span></button>
+        </div>
+
+        <div id="todosPane" class="side-pane">
+          <div class="todo-add">
+            <input id="todoInput" placeholder="＋ 新待办，回车添加（输入规则触发词可带出清单）">
+          </div>
+          <div id="suggestBar" hidden></div>
+          <button id="weekBar" class="btn-primary" style="background:rgba(255,255,255,.08);color:var(--fg);margin:4px 10px;width:calc(100% - 20px);text-align:left" title="点开看本周小结"></button>
+          <button id="btnTrash" class="btn-primary" style="background:rgba(255,255,255,.08);color:var(--fg);margin:4px 10px;width:calc(100% - 20px)">🗑 回收站</button>
+          <ul id="todoList"></ul>
+          <div class="todo-done-head" id="doneHead">已完成 ▾</div>
+          <ul id="todoDoneList"></ul>
+        </div>
+      </aside>
+
+    </div>
+  </div>
+  <div id="rulesModal" hidden>
+    <div class="modal-card">
+      <div class="modal-head"><b>提醒规则</b><button id="btnRulesClose" class="tb-btn">✕</button></div>
+      <div class="modal-hint">① 笔记里出现触发词 → 浮出建议 → 勾选后变成待办；② 提醒时间在「✅ 待办」里点「+ 设提醒」设置；③ 完成后打勾，自动记录时间。宠物皮肤和提醒弹出位置也在这里设置。</div>
+      <ul id="ruleList"></ul>
+      <div class="rule-form">
+      <button id="btnPickRegion" class="btn-primary" style="background:rgba(255,255,255,.12);color:var(--fg)">🎯 设置提醒弹出位置（拖框选择）</button>
+      <button id="btnTestAlert" class="btn-primary" style="display:none;background:rgba(255,255,255,.12);color:var(--fg)">🔔 测试提醒（试一下猫弹出）</button>
+      <div class="skin-row" id="skinRow" title="切换平时陪伴你的宠物形象；送信演出跟随所选角色">
+          <img data-skin="hand" src="assets/paper_icon.png" title="猫爪贴纸">
+        </div>
+        <input id="ruleTitle" placeholder="事项名，如：出门">
+        <input id="ruleKeywords" placeholder="触发词（逗号分隔）：出门,回家,下楼">
+        <textarea id="ruleItems" rows="9" placeholder="连带清单（每行一项，可很多项）：&#10;带钥匙&#10;锁门&#10;关窗" style="width:100%;box-sizing:border-box;margin-top:6px;padding:7px 10px;border-radius:8px;border:1px solid rgba(127,184,255,.35);background:rgba(127,184,255,.08);color:var(--fg);font-size:12px;resize:vertical"></textarea>
+        <button id="btnRuleAdd" class="btn-primary">＋ 添加规则</button>
+        <div style="font-size:11px;opacity:.55;margin-top:6px">点上方已有规则可修改；清单每行一项，想写多长写多长</div>
+      </div>
+    </div>
+  </div>
+  <div id="statsModal" hidden>
+      <div style="background:var(--panel,#2b2b2b);border-radius:12px;padding:18px 20px;width:360px;max-height:70vh;overflow:auto">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+          <b>📊 本周小结</b>
+          <button id="btnStatsClose" style="background:none;border:none;color:var(--fg);cursor:pointer;font-size:16px">✕</button>
+        </div>
+        <div id="statsBody" style="display:flex;flex-direction:column;gap:8px;font-size:13px;line-height:1.7"></div>
+      </div>
+    </div>
+    <div id="trashModal" hidden>
+      <div style="background:var(--panel,#2b2b2b);border-radius:12px;padding:18px 20px;width:360px;max-height:70vh;overflow:auto">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+          <b>🗑 回收站（30 天内可找回）</b>
+          <button id="btnTrashClose" style="background:none;border:none;color:var(--fg);cursor:pointer;font-size:16px">✕</button>
+        </div>
+        <div id="trashList" style="display:flex;flex-direction:column;gap:6px"></div>
+      </div>
+    </div>
+    <div id="settingsModal" hidden>
+      <div class="modal-card">
+        <div class="modal-head">
+          <b>设置</b>
+          <button id="btnSettingsClose" class="tb-btn" title="关闭">✕</button>
+        </div>
+        <div class="settings-row">
+          <div>
+            <div class="set-title">开机自启</div>
+            <div class="set-sub">开机后自动运行，待办清单直接在桌面上</div>
+          </div>
+          <button id="btnLoginItem" class="btn-primary" style="background:rgba(255,255,255,.12);color:var(--fg);min-width:64px">…</button>
+        </div>
+        <div class="settings-row">
+          <div>
+            <div class="set-title">窗口透明度</div>
+            <div class="set-sub">贴桌面时调低更融入壁纸</div>
+          </div>
+          <input id="opacityRange" type="range" min="0.5" max="1" step="0.05" value="1" style="width:110px">
+        </div>
+        <div class="settings-row">
+          <div>
+            <div class="set-title">导出备份</div>
+            <div class="set-sub">把全部数据（待办/规则/设置）存到指定位置</div>
+          </div>
+          <button id="btnExport" class="btn-primary" style="background:rgba(255,255,255,.12);color:var(--fg)">导出</button>
+        </div>
+        <div class="settings-row">
+          <div>
+            <div class="set-title">导入备份</div>
+            <div class="set-sub">选之前导出的备份文件夹，导入后应用会重启</div>
+          </div>
+          <button id="btnImport" class="btn-primary" style="background:rgba(255,255,255,.12);color:var(--fg)">导入</button>
+        </div>
+      </div>
+    </div>
+    <div id="toast" hidden></div>
+  <script src="lib/matcher.js"></script>
+  <script src="renderer.js"></script>
+</body>
+</html>

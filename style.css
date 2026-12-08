@@ -1,0 +1,480 @@
+:root {
+  --bg: rgba(30, 34, 44, .92);
+  --bg2: rgba(38, 43, 55, .92);
+  --fg: #e8eef7;
+  --fg-dim: rgba(232, 238, 247, .55);
+  --accent: #7fb8ff;
+  --danger: #ff7b7b;
+  --radius: 14px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  font-family: 'Microsoft YaHei', 'Segoe UI', sans-serif;
+  color: var(--fg);
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+}
+#app {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border: 1px solid rgba(255,255,255,.08);
+  border-radius: var(--radius);
+  overflow: hidden;
+  box-shadow: 0 8px 40px rgba(0,0,0,.45);
+}
+
+/* ---- 标题栏 ---- */
+#titlebar {
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 14px;
+  background: var(--bg2);
+  border-bottom: 1px solid rgba(255,255,255,.06);
+  -webkit-app-region: drag;
+}
+.tb-left { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.tb-title { opacity: .85; }
+.tb-right { display: flex; -webkit-app-region: no-drag; }
+.tb-btn {
+  width: 44px; height: 40px;
+  border: none; background: transparent;
+  color: var(--fg-dim); font-size: 13px; cursor: pointer;
+}
+.tb-btn:hover { background: rgba(255,255,255,.08); color: var(--fg); }
+.tb-close:hover { background: var(--danger); color: #fff; }
+
+/* ---- 布局 ---- */
+#main { flex: 1; display: flex; min-height: 0; }
+#sidebar {
+  width: 220px;
+  background: rgba(0,0,0,.18);
+  border-right: 1px solid rgba(255,255,255,.05);
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+  gap: 8px;
+}
+.btn-new {
+  padding: 9px;
+  border: 1px dashed rgba(255,255,255,.18);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--accent);
+  font-size: 13px;
+  cursor: pointer;
+}
+.btn-new:hover { background: rgba(127,184,255,.1); }
+/* ---- 侧栏 tab + 待办 ---- */
+#sideTabs { display: flex; gap: 6px; }
+.side-tab {
+  flex: 1;
+  padding: 7px 0;
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fg-dim);
+  font-size: 12px;
+  cursor: pointer;
+}
+.side-tab.active { background: rgba(127,184,255,.16); color: var(--fg); border-color: rgba(127,184,255,.35); }
+.side-pane { flex: 1; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.side-pane[hidden] { display: none; }
+#todoBadge {
+  background: var(--danger); color: #fff;
+  border-radius: 8px; padding: 0 5px; font-size: 10px;
+  margin-left: 3px;
+}
+.todo-add input {
+  width: 100%;
+  border: 1px dashed rgba(255,255,255,.18);
+  background: rgba(0,0,0,.15);
+  border-radius: 8px;
+  padding: 8px 10px;
+  color: var(--fg); font-size: 12px; outline: none;
+}
+#todoList, #todoDoneList { list-style: none; display: flex; flex-direction: column; gap: 5px; overflow-y: auto; }
+#todoList { flex: 1; }
+#todoDoneList { max-height: 32%; }
+.todo-item {
+  padding: 7px 9px;
+  background: rgba(255,255,255,.05);
+  border-radius: 8px;
+  font-size: 12px;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.todo-item .t-row { display: flex; align-items: center; gap: 7px; }
+.todo-item .t-check {
+  width: 15px; height: 15px;
+  border: 1.5px solid var(--fg-dim);
+  border-radius: 4px; cursor: pointer; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 10px; color: transparent;
+}
+.todo-item .t-check:hover { border-color: var(--accent); }
+.todo-item.done .t-check { background: var(--accent); border-color: var(--accent); color: #10233c; }
+.todo-item .t-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.todo-item.done .t-title { text-decoration: line-through; opacity: .5; }
+.todo-item .t-del { cursor: pointer; color: var(--fg-dim); padding: 0 3px; }
+.todo-item .t-del:hover { color: var(--danger); }
+.todo-item .t-time {
+  font-size: 10px; color: var(--fg-dim);
+  display: flex; gap: 8px; flex-wrap: wrap;
+  padding-left: 22px;
+}
+.todo-item .t-time .remind {
+  cursor: pointer; color: var(--accent);
+  border-bottom: 1px dashed rgba(127,184,255,.5);
+}
+.todo-item .t-time .fired { color: #ffd98a; }
+.todo-done-head { font-size: 11px; color: var(--fg-dim); cursor: pointer; padding: 2px 0; }
+
+#noteList { flex: 1; overflow-y: auto; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+#noteList li {
+  padding: 9px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  cursor: pointer;
+  color: var(--fg-dim);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+#noteList li:hover { background: rgba(255,255,255,.06); }
+#noteList li.active { background: rgba(127,184,255,.16); color: var(--fg); }
+#noteList li .del {
+  visibility: hidden;
+  color: var(--fg-dim);
+  font-size: 12px;
+  padding: 0 4px;
+  border-radius: 4px;
+}
+#noteList li:hover .del { visibility: visible; }
+#noteList li .del:hover { color: var(--danger); background: rgba(255,255,255,.08); }
+.note-time { font-size: 11px; opacity: .5; flex-shrink: 0; }
+
+/* ---- 编辑区 ---- */
+#noteTitle {
+  border: none; outline: none;
+  background: transparent;
+  color: var(--fg);
+  font-size: 20px; font-weight: 600;
+  padding: 6px 2px;
+  border-bottom: 1px solid rgba(255,255,255,.07);
+}
+#noteTitle::placeholder { color: var(--fg-dim); }
+#noteBody {
+  flex: 1;
+  border: none; outline: none; resize: none;
+  background: transparent;
+  color: var(--fg);
+  font-size: 14px;
+  line-height: 1.75;
+  padding: 8px 2px;
+  user-select: text;
+  font-family: inherit;
+}
+#noteBody::placeholder { color: var(--fg-dim); }
+
+/* ---- 模式切换按钮 ---- */
+.tb-mode {
+  -webkit-app-region: no-drag;
+  margin-left: 12px;
+  padding: 4px 10px;
+  border: 1px solid rgba(255,255,255,.15);
+  border-radius: 12px;
+  background: rgba(255,255,255,.06);
+  color: var(--fg-dim);
+  font-size: 12px;
+  cursor: pointer;
+}
+.tb-mode:hover { color: var(--fg); background: rgba(255,255,255,.12); }
+.tb-mode.wallpaper-on { color: #ffd98a; border-color: rgba(255,217,138,.4); }
+
+/* ---- 触发建议条（Phase 3） ---- */
+#suggestBar {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(127,184,255,.12);
+  border: 1px solid rgba(127,184,255,.3);
+  font-size: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.suggest-item {
+  display: flex; align-items: center; gap: 5px;
+  padding: 4px 8px;
+  background: rgba(255,255,255,.06);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.suggest-item:hover { background: rgba(255,255,255,.12); }
+.suggest-item.checked { background: rgba(127,184,255,.25); color: var(--fg); }
+.suggest-title { font-size: 11px; opacity: .55; margin-right: 4px; }
+
+/* ---- 贴壁纸模式：贴纸感面板 + 壁纸纹理背景（融入壁纸） ---- */
+body.wallpaper-mode #app {
+  border-radius: 18px;
+  border: 1px solid rgba(255,255,255,.14);
+  box-shadow: 0 10px 50px rgba(0,0,0,.55);
+  background: transparent; /* 让壁纸纹理层透出 */
+}
+#wpBg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background-repeat: no-repeat;
+  background-size: 100vw 100vh;
+  filter: blur(7px) brightness(0.82) saturate(1.2) contrast(1.05);
+  transform: scale(1.03); /* 放大一点遮住 blur 边缘白边 */
+  pointer-events: none;
+}
+body:not(.wallpaper-mode) #wpBg { display: none; }
+/* 壁纸纹理层之上、内容之下的着色层：用主色薄罩统一色调 */
+body.wallpaper-mode #app::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: var(--bg);
+  pointer-events: none;
+}
+body.wallpaper-mode #titlebar,
+body.wallpaper-mode #sidebar,
+body.wallpaper-mode body.wallpaper-mode #noteBody, body.wallpaper-mode #noteTitle { user-select: text; }
+
+
+body.wallpaper-mode, body.wallpaper-mode html { background: transparent !important; }
+/* ---- 贴桌面完全融合：无边框阴影，只留隐约的输入框和待办框，文字随壁纸明暗自适应 ---- */
+body.wallpaper-mode #app { border: none; box-shadow: none; background: transparent; }
+body.wallpaper-mode #app::before { display: none; } /* 去主色罩：真融合 */
+body.wallpaper-mode.dark-bg  { --fg: rgba(255,255,255,.94); --faint-line: rgba(255,255,255,.13); --faint-fill: rgba(255,255,255,.09); }
+body.wallpaper-mode.light-bg { --fg: rgba(30,27,24,.94);    --faint-line: rgba(0,0,0,.10);      --faint-fill: rgba(0,0,0,.05); }
+body.wallpaper-mode #sidebar { background: transparent; border-right: none; }
+body.wallpaper-mode #todoInput {
+  background: var(--faint-fill);
+  border: 1px solid var(--faint-line);
+  color: var(--fg);
+  backdrop-filter: blur(8px);
+  border-radius: 10px;
+}
+body.wallpaper-mode #todoInput::placeholder { color: var(--fg); opacity: .55; }
+body.wallpaper-mode .todo-item {
+  background: var(--faint-fill);
+  border: 1px solid var(--faint-line);
+  border-radius: 10px;
+  backdrop-filter: blur(8px);
+}
+body.wallpaper-mode .todo-item .t-title { color: var(--fg); }
+body.wallpaper-mode .todo-item .t-time { color: var(--fg); opacity: .55; }
+body.wallpaper-mode #todosPane { background: transparent; }
+body.wallpaper-mode .todo-item .t-check { border-color: var(--fg); opacity: .5; }
+body.wallpaper-mode .todo-item.done .t-title { color: var(--fg); opacity: .45; }
+
+/* ---- 贴壁纸 mini 模式：只留待办+输入（Alt+N 切换完整功能） ---- */
+body.mini-mode #titlebar { display: none; }
+body.mini-mode #sideTabs { display: none; }
+body.mini-mode body.mini-mode body.mini-mode #todosPane { display: flex !important; }
+body.mini-mode #main { display: block; }
+body.mini-mode #sidebar { width: 100%; border-right: none; background: rgba(0,0,0,.06); }
+body.mini-mode #todoInput { font-size: 13px; padding: 10px 12px; }
+body.mini-mode .todo-item { font-size: 13px; padding: 9px 10px; }
+body.mini-mode .todo-item .t-time { font-size: 11px; }
+
+/* ---- 规则管理模态 ---- */
+#rulesModal {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,.45);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 50;
+}
+#rulesModal[hidden] { display: none; }
+.modal-card {
+  width: 520px; max-height: 80vh; overflow-y: auto;
+  background: var(--bg2);
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 12px;
+  padding: 14px 16px;
+  box-shadow: 0 12px 60px rgba(0,0,0,.5);
+}
+.modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.modal-head .tb-btn { width: 28px; height: 28px; }
+.modal-hint { font-size: 11px; color: var(--fg-dim); line-height: 1.6; margin-bottom: 10px; }
+#ruleList { list-style: none; display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+#ruleList li {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 10px;
+  background: rgba(255,255,255,.05);
+  border-radius: 8px; font-size: 12px;
+}
+#ruleList li .rt { font-weight: 600; }
+#ruleList li .rk { color: var(--accent); }
+#ruleList li .rtime { color: var(--fg-dim); margin-left: auto; }
+#ruleList li .del { cursor: pointer; color: var(--fg-dim); padding: 2px 6px; border-radius: 4px; }
+#ruleList li .del:hover { color: var(--danger); background: rgba(255,255,255,.08); }
+.rule-form { display: flex; flex-direction: column; gap: 8px; }
+.rule-form input {
+  border: 1px solid rgba(255,255,255,.12);
+  background: rgba(0,0,0,.2);
+  border-radius: 8px;
+  padding: 8px 10px;
+  color: var(--fg); font-size: 13px; outline: none;
+}
+.rule-form input:focus { border-color: var(--accent); }
+.btn-primary {
+  padding: 9px; border: none; border-radius: 8px;
+  background: var(--accent); color: #10233c;
+  font-weight: 600; font-size: 13px; cursor: pointer;
+}
+.btn-primary:hover { filter: brightness(1.1); }
+
+/* ---- 皮肤选择 ---- */
+.skin-row { display: flex; gap: 10px; }
+.skin-row img {
+  width: 52px; height: 52px;
+  object-fit: contain;
+  background: rgba(255,255,255,.06);
+  border: 2px solid transparent;
+  border-radius: 10px;
+  cursor: pointer;
+  padding: 3px;
+}
+.skin-row img:hover { background: rgba(255,255,255,.12); }
+.skin-row img.picked { border-color: var(--accent); background: rgba(127,184,255,.15); }
+
+/* ---- toast ---- */
+#toast {
+  position: fixed; bottom: 60px; left: 50%; transform: translateX(-50%);
+  background: rgba(20,26,36,.92);
+  border: 1px solid rgba(127,184,255,.35);
+  color: var(--fg);
+  padding: 10px 18px; border-radius: 10px;
+  font-size: 13px; z-index: 60;
+  box-shadow: 0 8px 30px rgba(0,0,0,.5);
+}
+#toast[hidden] { display: none; }
+
+/* 滚动条 */
+::-webkit-scrollbar { width: 8px; }
+::-webkit-scrollbar-thumb { background: rgba(255,255,255,.12); border-radius: 4px; }
+
+/* mini/贴壁纸模式：「+ 设提醒」从淡小字升级为显眼胶囊按钮 */
+body.mini-mode .todo-item .remind, body.wallpaper-mode .todo-item .remind {
+  font-size: 11px !important;
+  padding: 2px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--faint-line, rgba(127,184,255,.4));
+  background: var(--faint-fill, rgba(127,184,255,.12));
+  cursor: pointer;
+  opacity: 1 !important;
+}
+body.mini-mode .todo-item .remind:active, body.wallpaper-mode .todo-item .remind:active { transform: scale(.94); }
+
+/* 搜索框 */
+#searchBox {
+  margin: 8px 10px 4px; padding: 7px 10px;
+  border-radius: 8px; border: 1px solid var(--faint-line, rgba(255,255,255,.14));
+  background: var(--faint-fill, rgba(255,255,255,.06));
+  color: var(--fg); font-size: 12px; outline: none; width: calc(100% - 20px);
+  box-sizing: border-box;
+}
+#searchBox::placeholder { color: var(--fg); opacity: .45; }
+
+/* 回收站弹窗（hidden 属性控制显隐，避免 inline style 覆盖） */
+#trashModal {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,.35);
+  display: flex; align-items: center; justify-content: center; z-index: 50;
+}
+#trashModal[hidden] { display: none; }
+
+/* 快速上手卡 */
+body.wallpaper-mode 
+/* ---- 单栏布局：整个窗口就是一张待办清单 ---- */
+#main { display: block; }
+#sidebar { width: 100% !important; border-right: none !important; max-width: none; }
+#todoList, #todoDoneList { max-width: none; }
+.todo-item { font-size: 13.5px; padding: 10px 12px; }
+.todo-item .t-title { font-size: 14px; }
+#todoInput { font-size: 13.5px; padding: 11px 13px; }
+#searchBox { margin: 10px 12px 4px; }
+
+/* ---- 窄竖条便签形态（380px）：紧凑但不拥挤 ---- */
+#titlebar { padding: 0 8px; }
+.tb-title { font-size: 12px; }
+#searchBox { margin: 8px 10px 2px; padding: 7px 9px; font-size: 12px; }
+#todoInput { font-size: 13px; padding: 10px 11px; }
+.todo-item { font-size: 13px; padding: 9px 10px; }
+.todo-item .t-title { font-size: 13.5px; }
+.side-pane { padding-bottom: 8px; }
+
+/* ---- 设置弹窗 ---- */
+#settingsModal {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,.45);
+  display: flex; align-items: center; justify-content: center; z-index: 50;
+}
+#settingsModal[hidden] { display: none; }
+#settingsModal .modal-card {
+  width: 330px; max-width: calc(100vw - 40px);
+  background: var(--panel, rgba(40,40,44,.98));
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 12px; padding: 16px 18px;
+  color: var(--fg);
+}
+#settingsModal .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+#settingsModal .settings-row {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding: 10px 0; border-top: 1px solid rgba(255,255,255,.07);
+}
+#settingsModal .set-title { font-size: 13px; font-weight: 600; }
+#settingsModal .set-sub { font-size: 11px; opacity: .55; margin-top: 2px; line-height: 1.4; }
+
+/* 置顶按钮 */
+.t-pin { opacity: 0; cursor: pointer; margin-left: 6px; font-size: 11px; transition: opacity .15s; }
+.todo-item:hover .t-pin { opacity: .55; }
+.todo-item:hover .t-pin:hover { opacity: 1; }
+.t-pin.pinned { opacity: .9; }
+.todo-item:has(.t-pin.pinned) { background: rgba(255,200,80,.08); }
+.todo-item.dragging { opacity: .45; }
+
+/* ---- 窄条 titlebar 紧凑化（380px 内不挤压不变形） ---- */
+#titlebar { padding-left: 10px; padding-right: 0; }
+.tb-left { min-width: 0; overflow: hidden; }
+.tb-title { font-size: 11.5px; white-space: nowrap; }
+.tb-mode {
+  margin-left: 7px;
+  padding: 3px 7px;
+  font-size: 11px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.tb-btn { width: 32px; height: 36px; font-size: 12px; flex-shrink: 0; }
+.tb-left .logo { flex-shrink: 0; }
+
+/* ---- 标题栏响应式：任意窗口宽度都不挤爆 ---- */
+/* 宽度充裕(>=560px)：完整文字按钮 */
+.tb-mode { margin-left: 8px; padding: 4px 10px; font-size: 12px; white-space: nowrap; flex-shrink: 0; }
+/* 中等(460-559px)：图标+短文字 */
+@media (max-width: 559px) {
+  .tb-mode { padding: 4px 7px; font-size: 11px; }
+  .tb-title { font-size: 11px; }
+}
+/* 窄(<460px)：纯图标模式（hover 有原生 tooltip），标题保留 */
+@media (max-width: 459px) {
+  .tb-mode .label { display: none; }
+  .tb-mode { padding: 4px 9px; font-size: 15px; }
+  .tb-title { font-size: 11px; }
+}
+/* 极窄(<360px)：标题也藏 */
+@media (max-width: 359px) {
+  .tb-title, .tb-left .logo { display: none; }
+}
