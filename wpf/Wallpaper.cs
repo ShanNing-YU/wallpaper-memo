@@ -159,6 +159,46 @@ namespace WallpaperMemo
         }
 
         // ---- wallpaper palette adaptation (port of kmeansMainColor + hsl blend) ----
+        // true when the current desktop wallpaper reads as bright (drives paw line color:
+        // light wallpaper -> dark warm lines, dark wallpaper -> warm white lines)
+        public static bool IsWallpaperBright()
+        {
+            try
+            {
+                var path = ReadWallpaperPath();
+                if (path == null || !System.IO.File.Exists(path)) return false;
+                using (var fs = new System.IO.FileStream(path, System.IO.FileMode.Open, System.IO.FileAccess.Read))
+                {
+                    var src = System.Windows.Media.Imaging.BitmapFrame.Create(fs);
+                    int W = 16, H = 10;
+                    var bmp = new System.Windows.Media.Imaging.TransformedBitmap(src,
+                        new System.Windows.Media.ScaleTransform(W / (double)src.PixelWidth, H / (double)src.PixelHeight));
+                    var pf = System.Windows.Media.PixelFormats.Bgr32;
+                    var conv = new System.Windows.Media.Imaging.FormatConvertedBitmap(bmp, pf, null, 0);
+                    int stride = W * 4;
+                    var px = new byte[stride * H];
+                    conv.CopyPixels(px, stride, 0);
+                    double lum = 0; int n = 0;
+                    for (int i = 0; i < px.Length; i += 4)
+                    {
+                        lum += 0.299 * px[i + 2] + 0.587 * px[i + 1] + 0.114 * px[i];
+                        n++;
+                    }
+                    return n > 0 && lum / n > 140;
+                }
+            }
+            catch { return false; }
+        }
+
+        static string ReadWallpaperPath()
+        {
+            using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
+                "Control Panel\\Desktop", false))
+            {
+                return k != null ? k.GetValue("WallPaper") as string : null;
+            }
+        }
+
         public void ApplyWallpaperTheme()
         {
             try

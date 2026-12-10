@@ -30,13 +30,13 @@ namespace WallpaperMemo
         public Shell()
         {
             Title = "桌面备忘录";
-            Width = 380; Height = 560;
-            MinWidth = 300; MinHeight = 380;
+            Width = 400; Height = 580;   // panel 380x560 + 10px shadow margin on each side
+            MinWidth = 320; MinHeight = 400;
             WindowStyle = WindowStyle.None;
             AllowsTransparency = true;
             Background = Brushes.Transparent;
-            Left = SystemParameters.WorkArea.Width - 420;
-            Top = SystemParameters.WorkArea.Height - 620;
+            Left = SystemParameters.WorkArea.Width - 430;
+            Top = SystemParameters.WorkArea.Height - 640;
             BuildUi();
             // drag by any non-interactive area of the title bar
             MouseLeftButtonDown += (s, e) => { if (e.ButtonState == MouseButtonState.Pressed) try { DragMove(); } catch { } };
@@ -99,10 +99,19 @@ namespace WallpaperMemo
             {
                 CornerRadius = new CornerRadius(14),
                 Background = Theme.BgBrush,
-                BorderBrush = new SolidColorBrush(Color.FromArgb(60, 255, 255, 255)),
+                BorderBrush = Theme.LineMedBrush,
                 BorderThickness = new Thickness(1),
             };
-            Content = Root;
+            // window drop shadow (CSS: box-shadow 0 8px 40px rgba(0,0,0,.45)):
+            // outer transparent shell reserves room around the panel for the shadow to render
+            Root.Effect = new DropShadowEffect
+            {
+                BlurRadius = 26, ShadowDepth = 5, Direction = 270,
+                Opacity = 0.5, Color = Colors.Black,
+            };
+            var outer = new Grid { Margin = new Thickness(10) };
+            outer.Children.Add(Root);
+            Content = outer;
             BuildToast();
 
             var grid = new Grid();
@@ -115,7 +124,14 @@ namespace WallpaperMemo
             layered.Children.Add(ToastHost);
             Root.Child = layered;
 
-            // ---- title bar ----
+            // ---- title bar (CSS: bg2 + 1px bottom divider) ----
+            var tbWrap = new Border
+            {
+                Background = Theme.Bg2Brush,
+                BorderThickness = new Thickness(0, 0, 0, 1),
+                BorderBrush = Theme.LineSoftBrush,
+                CornerRadius = new CornerRadius(14, 14, 0, 0),
+            };
             var tb = new Grid { Margin = new Thickness(14, 0, 8, 0) };
             tb.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             tb.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -131,9 +147,9 @@ namespace WallpaperMemo
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(0, 0, 10, 0),
             });
-            BtnMode = PillBtn("📌 贴壁纸", "切换 贴壁纸/普通 窗口模式");
-            BtnRules = PillBtn("⚡ 规则", "管理提醒规则");
-            BtnSettings = PillBtn("⚙ 设置", "设置");
+            BtnMode = PillBtn("📌", "贴壁纸模式（点切换）");
+            BtnRules = PillBtn("⚡", "提醒规则");
+            BtnSettings = PillBtn("⚙", "设置");
             tbLeft.Children.Add(BtnMode);
             tbLeft.Children.Add(BtnRules);
             tbLeft.Children.Add(BtnSettings);
@@ -149,7 +165,9 @@ namespace WallpaperMemo
             tbRight.Children.Add(btnClose);
             Grid.SetColumn(tbRight, 1);
             tb.Children.Add(tbRight);
-            grid.Children.Add(tb);
+            tbWrap.Child = tb;
+            Grid.SetRow(tbWrap, 0);
+            grid.Children.Add(tbWrap);
 
             // ---- main area ----
             var main = new Grid { Margin = new Thickness(10, 2, 10, 10) };
@@ -166,28 +184,30 @@ namespace WallpaperMemo
                 Style = null,
                 FontSize = 12,
                 Foreground = Theme.FgBrush,
-                Background = Theme.CardBrush,
-                BorderBrush = new SolidColorBrush(Color.FromArgb(50, 127, 184, 255)),
+                CaretBrush = Theme.FgBrush,
+                Background = new SolidColorBrush(Color.FromArgb(38, 0, 0, 0)),   // rgba(0,0,0,.15)
+                BorderBrush = Theme.LineMedBrush,
                 BorderThickness = new Thickness(1),
-                Padding = new Thickness(8, 6, 8, 6),
-                Margin = new Thickness(0, 0, 0, 6),
+                Padding = new Thickness(9, 7, 9, 7),
+                Margin = new Thickness(0, 8, 0, 6),
                 VerticalContentAlignment = VerticalAlignment.Center,
             };
+            StyleInput(SearchBox, "搜索待办…");
             side.Children.Add(SearchBox);
 
             TodoInput = new TextBox
             {
-                FontSize = 12.5,
+                FontSize = 13,
                 Foreground = Theme.FgBrush,
                 CaretBrush = Theme.FgBrush,
-                Background = Theme.CardBrush,
-                BorderBrush = new SolidColorBrush(Color.FromArgb(70, 127, 184, 255)),
+                Background = new SolidColorBrush(Color.FromArgb(38, 0, 0, 0)),
+                BorderBrush = Theme.LineMedBrush,
                 BorderThickness = new Thickness(1),
-                Padding = new Thickness(8, 7, 8, 7),
+                Padding = new Thickness(9, 8, 9, 8),
                 Margin = new Thickness(0, 0, 0, 6),
                 VerticalContentAlignment = VerticalAlignment.Center,
             };
-            TodoInput.GotFocus += (s, e) => { if (TodoInput.Text == "") TodoInput.Background = Theme.CardBrush; };
+            StyleInput(TodoInput, "输入待办，回车添加（试：明天 15:00 交周报）");
             side.Children.Add(TodoInput);
 
             WeekBar = PillBtn("📊", "点开看本周小结");
@@ -239,15 +259,58 @@ namespace WallpaperMemo
             ToastHost = new Border
             {
                 CornerRadius = new CornerRadius(10),
-                Background = new SolidColorBrush(Color.FromArgb(235, 50, 55, 68)),
-                Padding = new Thickness(12, 8, 12, 8),
+                Background = new SolidColorBrush(Color.FromArgb(235, 20, 26, 36)),   // CSS #toast
+                BorderBrush = new SolidColorBrush(Color.FromArgb(90, 127, 184, 255)),
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(14, 9, 14, 9),
                 Margin = new Thickness(12),
                 VerticalAlignment = VerticalAlignment.Bottom,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Visibility = Visibility.Collapsed,
                 Child = ToastText,
             };
-            // no DropShadow here: bitmap effects are expensive in memory; the dark card reads fine
+            ToastHost.Effect = new DropShadowEffect { BlurRadius = 16, ShadowDepth = 2, Opacity = 0.4 };
+        }
+
+        // rounded dark input (CSS: border rgba(255,255,255,.14), bg rgba(0,0,0,.15), radius 8,
+        // focus -> accent border), shared by search + todo input
+        void StyleInput(TextBox box, string placeholder)
+        {
+            var tpl = new ControlTemplate(typeof(TextBox));
+            var border = new FrameworkElementFactory(typeof(Border));
+            border.Name = "bd";
+            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
+            border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(TextBox.BackgroundProperty));
+            border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(TextBox.BorderBrushProperty));
+            border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(TextBox.BorderThicknessProperty));
+            var host = new FrameworkElementFactory(typeof(ScrollViewer));
+            host.Name = "PART_ContentHost";
+            host.SetValue(ScrollViewer.MarginProperty, new Thickness(0));
+            // placeholder (CSS ::placeholder): dim text shown while the box is empty;
+            // Border takes one child, so host + placeholder live in a Grid
+            var ph = new FrameworkElementFactory(typeof(TextBlock));
+            ph.Name = "ph";
+            ph.SetValue(TextBlock.TextProperty, placeholder);
+            ph.SetValue(TextBlock.ForegroundProperty, new SolidColorBrush(Color.FromArgb(110, 232, 238, 247)));
+            ph.SetValue(TextBlock.FontSizeProperty, 12.0);
+            ph.SetValue(FrameworkElement.MarginProperty, new Thickness(11, 0, 4, 0));
+            ph.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            ph.SetValue(FrameworkElement.IsHitTestVisibleProperty, false);
+            var phTrig = new Trigger { Property = TextBox.TextProperty, Value = "" };
+            phTrig.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Visible, "ph"));
+            var phTrig2 = new Trigger { Property = TextBox.TextProperty, Value = null };
+            phTrig2.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Visible, "ph"));
+            tpl.Triggers.Add(phTrig);
+            tpl.Triggers.Add(phTrig2);
+            var inner = new FrameworkElementFactory(typeof(Grid));
+            inner.AppendChild(host);
+            inner.AppendChild(ph);
+            border.AppendChild(inner);
+            tpl.VisualTree = border;
+            var trig = new Trigger { Property = UIElement.IsKeyboardFocusWithinProperty, Value = true };
+            trig.Setters.Add(new Setter(Border.BorderBrushProperty, new SolidColorBrush(Color.FromArgb(140, 127, 184, 255)), "bd"));
+            tpl.Triggers.Add(trig);
+            box.Template = tpl;
         }
 
         // small pill button used in the title bar / side actions

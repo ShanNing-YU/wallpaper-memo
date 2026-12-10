@@ -2,14 +2,33 @@
 // Functionally mirrors the Electron edition; single exe, no external deps.
 using System;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Collections.Generic;
 
 namespace WallpaperMemo
 {
     public static class Program
     {
         [STAThread]
-        public static void Main()
+        public static void Main(string[] args)
         {
+            // --animrender: render the delivery-animation end state off-screen to a PNG
+            // (no screen dependency - verification while a fullscreen app owns the display)
+            if (args != null && args.Length > 0 && args[0] == "--animrender")
+            {
+                var app = new Application();
+                app.Run(new AnimRenderWindow());
+                return;
+            }
+            // --uirender: render the main window visual tree off-screen (UI verification)
+            if (args != null && args.Length > 0 && args[0] == "--uirender")
+            {
+                var app = new Application();
+                app.Run(new UIRenderWindow());
+                return;
+            }
             // single instance: another running copy just brings its window up
             bool isNew;
             var created = new System.Threading.Mutex(true, "WallpaperMemo.SingleInstance", out isNew);
@@ -29,12 +48,12 @@ namespace WallpaperMemo
                 }
                 catch { }
             };
-            var app = new Application();
+            var app2 = new Application();
             try
             {
                 var win = new Shell();
                 win.Show();
-                app.Run();
+                app2.Run();
             }
             catch (Exception ex)
             {
@@ -48,6 +67,155 @@ namespace WallpaperMemo
                 throw;
             }
             GC.KeepAlive(created);
+        }
+    }
+
+    // off-screen render of the delivery-animation end state (Twemoji paw hovering above
+    // the line-drawn unfolded paper with text) -> PNG; verification without a display
+    public class AnimRenderWindow : Window
+    {
+        protected override void OnSourceInitialized(EventArgs e)
+        {
+            base.OnSourceInitialized(e);
+            try
+            {
+                var lineColor = Color.FromRgb(242, 239, 230);
+                var lineBrush = new SolidColorBrush(lineColor);
+                var canvas = new Canvas { Width = 200, Height = 240 };
+                var paperPath = new System.Windows.Shapes.Path
+                {
+                    Data = Geometry.Parse("M 14 34 L 186 28 L 190 206 Q 100 220 10 210 Z"),
+                    Stroke = lineBrush, StrokeThickness = 5, StrokeLineJoin = PenLineJoin.Round,
+                };
+                canvas.Children.Add(paperPath);
+                var folds = new List<Tuple<double, double, double, double>>();
+                folds.Add(Tuple.Create(100.0, 31.0, 100.0, 213.0));
+                folds.Add(Tuple.Create(55.0, 36.0, 52.0, 210.0));
+                folds.Add(Tuple.Create(147.0, 33.0, 149.0, 212.0));
+                foreach (var fl in folds)
+                {
+                    var ln = new System.Windows.Shapes.Line
+                    {
+                        X1 = fl.Item1, Y1 = fl.Item2, X2 = fl.Item3, Y2 = fl.Item4,
+                        Stroke = lineBrush, StrokeThickness = 3, Opacity = 0.5,
+                    };
+                    canvas.Children.Add(ln);
+                }
+                var titleTb = new TextBlock
+                {
+                    Text = "视觉验收：猫爪送信",
+                    Foreground = new SolidColorBrush(Color.FromRgb(242, 239, 230)),
+                    FontSize = 13, FontWeight = FontWeights.Bold,
+                    TextWrapping = TextWrapping.Wrap, Width = 148,
+                };
+                Canvas.SetLeft(titleTb, 24); Canvas.SetTop(titleTb, 52);
+                var noteTb = new TextBlock
+                {
+                    Text = "带钥匙、锁门、关窗、取快递",
+                    Foreground = new SolidColorBrush(Color.FromRgb(210, 205, 196)),
+                    FontSize = 10.5, TextWrapping = TextWrapping.Wrap, Width = 148,
+                    Margin = new Thickness(0, 4, 0, 0),
+                };
+                Canvas.SetLeft(noteTb, 24); Canvas.SetTop(noteTb, 74);
+                canvas.Children.Add(titleTb);
+                canvas.Children.Add(noteTb);
+                // paw at end state (translate Y=-52)
+                var pawPath = new System.Windows.Shapes.Path
+                {
+                    Data = Geometry.Parse(DeliveryAnimation.PawPathData),
+                    Fill = lineBrush, Stretch = Stretch.None,
+                };
+                var pawT = new TransformGroup();
+                pawT.Children.Add(new ScaleTransform(1.55, 1.55));
+                pawT.Children.Add(new TranslateTransform(78, 10 - 52));
+                pawPath.RenderTransform = pawT;
+                canvas.Children.Add(pawPath);
+
+                ImageBrush wallBrush = null;
+                try
+                {
+                    var wp = Microsoft.Win32.Registry.CurrentUser.OpenSubKey("Control Panel\\Desktop") != null
+                        ? (string)Microsoft.Win32.Registry.CurrentUser.OpenSubKey("Control Panel\\Desktop").GetValue("WallPaper")
+                        : null;
+                    if (!string.IsNullOrEmpty(wp) && System.IO.File.Exists(wp))
+                    {
+                        var bi = new BitmapImage();
+                        bi.BeginInit();
+                        bi.CacheOption = BitmapCacheOption.OnLoad;
+                        bi.UriSource = new Uri(wp);
+                        bi.DecodePixelWidth = 440;
+                        bi.EndInit();
+                        wallBrush = new ImageBrush(bi) { Stretch = Stretch.UniformToFill };
+                    }
+                }
+                catch { }
+                var backdrop = new Border
+                {
+                    Background = wallBrush ?? (Brush)new SolidColorBrush(Color.FromRgb(38, 42, 52)),
+                    Child = canvas,
+                    Width = 440, Height = 400,
+                };
+                backdrop.Measure(new Size(440, 400));
+                backdrop.Arrange(new Rect(0, 0, 440, 400));
+                var rtb = new RenderTargetBitmap(880, 800, 192, 192, PixelFormats.Pbgra32);
+                rtb.Render(backdrop);
+                var enc = new PngBitmapEncoder();
+                enc.Frames.Add(BitmapFrame.Create(rtb));
+                using (var fs = System.IO.File.Create(
+                    @"C:\Users\YUZQ\AppData\Local\Temp\wpf-anim-render.png"))
+                    enc.Save(fs);
+                Environment.Exit(0);
+            }
+            catch (Exception err)
+            {
+                try
+                {
+                    System.IO.File.WriteAllText(
+                        System.IO.Path.Combine(Shell.DataLogDir(), "animrender-error.log"), err.ToString());
+                }
+                catch { }
+                Close();
+            }
+        }
+    }
+
+    // off-screen render of the main window visual tree (no display dependency)
+    public class UIRenderWindow : Window
+    {
+        protected override void OnSourceInitialized(EventArgs e)
+        {
+            base.OnSourceInitialized(e);
+            try
+            {
+                var shell = new Shell();
+                shell.Pane.Reload();
+                var root = shell.Root;
+                var shadow = root.Effect;
+                root.Effect = null;   // software renderer chokes on the big blur
+                root.Width = 380; root.Height = 560;
+                root.Measure(new Size(380, 560));
+                root.Arrange(new Rect(0, 0, 380, 560));
+                root.UpdateLayout();
+                var rtb = new RenderTargetBitmap(380, 560, 96, 96, PixelFormats.Pbgra32);
+                rtb.Render(root);
+                var enc = new PngBitmapEncoder();
+                enc.Frames.Add(BitmapFrame.Create(rtb));
+                using (var fs = System.IO.File.Create(
+                    @"C:\Users\YUZQ\AppData\Local\Temp\wpf-ui-render.png"))
+                    enc.Save(fs);
+                root.Effect = shadow;
+                Environment.Exit(0);
+            }
+            catch (Exception err)
+            {
+                try
+                {
+                    System.IO.File.WriteAllText(
+                        System.IO.Path.Combine(Shell.DataLogDir(), "uirender-error.log"), err.ToString());
+                }
+                catch { }
+                Close();
+            }
         }
     }
 }

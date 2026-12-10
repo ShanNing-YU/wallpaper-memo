@@ -135,9 +135,11 @@ namespace WallpaperMemo
         {
             var card = new Border
             {
-                CornerRadius = new CornerRadius(10),
-                Background = Theme.CardBrush,
-                Padding = new Thickness(8, 6, 8, 6),
+                CornerRadius = new CornerRadius(8),
+                Background = t.pin && !done
+                    ? new SolidColorBrush(Color.FromArgb(20, 255, 200, 80))   // CSS :has(.pinned) 金底
+                    : (Brush)Theme.CardBrush,
+                Padding = new Thickness(10, 8, 10, 8),
                 Margin = new Thickness(0, 2, 0, 2),
                 Cursor = Cursors.Hand,
                 Tag = "interactive",   // wallpaper-mode click-through guard
@@ -158,19 +160,20 @@ namespace WallpaperMemo
 
             var check = new Border
             {
-                Width = 20, Height = 20,
-                CornerRadius = new CornerRadius(10),
+                Width = 17, Height = 17,
+                CornerRadius = new CornerRadius(5),
                 BorderThickness = new Thickness(1.5),
-                BorderBrush = done ? Theme.Brush(Theme.Ok) : new SolidColorBrush(Color.FromArgb(140, 127, 160, 255)),
-                Background = done ? new SolidColorBrush(Color.FromArgb(90, 120, 200, 120)) : Brushes.Transparent,
+                BorderBrush = done ? Theme.AccentBrush : Theme.FgDimBrush,      // CSS .t-check
+                Background = done ? Theme.AccentBrush : Brushes.Transparent,
                 VerticalAlignment = VerticalAlignment.Center,
                 Cursor = Cursors.Hand,
             };
             var checkText = new TextBlock
             {
                 Text = "✓",
-                Foreground = Theme.FgBrush,
-                FontSize = 12,
+                Foreground = new SolidColorBrush(Color.FromRgb(16, 35, 60)),    // CSS color #10233c
+                FontSize = 10.5,
+                FontWeight = FontWeights.Bold,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
                 Visibility = done ? Visibility.Visible : Visibility.Hidden,
@@ -185,10 +188,10 @@ namespace WallpaperMemo
                 Text = t.title + ((t.subitems != null && t.subitems.Length > 0)
                     ? "（" + t.subitems.Length + "项）" : ""),
                 Foreground = done ? Theme.FgDimBrush : Theme.FgBrush,
-                FontSize = 12.5,
+                FontSize = 13.5,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(6, 0, 0, 0),
+                Margin = new Thickness(7, 0, 0, 0),
             };
             if (done) title.TextDecorations = TextDecorations.Strikethrough;
             if (t.subitems != null && t.subitems.Length > 0)
@@ -216,11 +219,12 @@ namespace WallpaperMemo
             Grid.SetColumn(actions, 2);
             row.Children.Add(actions);
 
-            // --- row 1: timestamps ---
+            // --- row 1: timestamps (CSS .t-time: padding-left 22, 10px, dim; remind accent;
+            // fired #ffd98a gold; "+ 设提醒" as a visible capsule chip) ---
             var time = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
-                Margin = new Thickness(30, 3, 0, 0),
+                Margin = new Thickness(24, 3, 0, 0),
             };
             Grid.SetRow(time, 1);
             grid.Children.Add(time);
@@ -228,15 +232,35 @@ namespace WallpaperMemo
             time.Children.Add(TimeChip("建 " + Fmt(t.createdAt)));
             if (!done)
             {
-                var remind = TimeChip(t.remindAt != null && t.remindAt > 0
-                    ? "提 " + Fmt(t.remindAt.Value)
-                    : "+ 设提醒");
-                if (t.remindAt != null && t.remindAt > 0) remind.Foreground = Theme.AccentBrush;
-                remind.Cursor = Cursors.Hand;
-                remind.MouseLeftButtonDown += (s, e) => { e.Handled = true; RemindEditor.OpenFor(t, this, remind); };
-                time.Children.Add(remind);
-                if (t.remindFiredAt != null && t.remindFiredAt > 0)
-                    time.Children.Add(TimeChip("已提醒 " + Fmt(t.remindFiredAt.Value)));
+                bool fired = t.remindFiredAt != null && t.remindFiredAt > 0;
+                var remind = new TextBlock
+                {
+                    // fired reminders fold into one gold chip (no triple-timestamp noise)
+                    Text = fired ? "✓ 已提醒" : (t.remindAt != null && t.remindAt > 0
+                        ? "提 " + Fmt(t.remindAt.Value)
+                        : "+ 设提醒"),
+                    FontSize = 10.5,
+                    Foreground = fired ? Theme.GoldBrush : Theme.AccentBrush,
+                    Cursor = Cursors.Hand,
+                    Padding = new Thickness(6, 1, 6, 2),
+                    Margin = new Thickness(0, 0, 8, 0),
+                };
+                var remindBd = new Border
+                {
+                    CornerRadius = new CornerRadius(7),
+                    Background = fired
+                        ? new SolidColorBrush(Color.FromArgb(26, 255, 217, 138))
+                        : (Brush)new SolidColorBrush(Color.FromArgb(26, 127, 184, 255)),
+                    BorderBrush = fired
+                        ? new SolidColorBrush(Color.FromArgb(90, 255, 217, 138))
+                        : (Brush)new SolidColorBrush(Color.FromArgb(90, 127, 184, 255)),
+                    BorderThickness = new Thickness(1),
+                    Child = remind,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Tag = "interactive",
+                };
+                remindBd.MouseLeftButtonDown += (s, e) => { e.Handled = true; RemindEditor.OpenFor(t, this, remind); };
+                time.Children.Add(remindBd);
             }
             else
             {

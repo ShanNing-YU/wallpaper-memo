@@ -344,17 +344,38 @@ namespace WallpaperMemo
         }
     }
 
-    // ---- cat-paw delivery animation: paw + folded paper rises, unfolds, shows the note ----
+    // ---- cat-paw delivery animation: port of pet.html - Twemoji paw print (Apache 2.0)
+    // pressed onto a line-drawn unfolded paper; text fades in on the paper ----
     public class DeliveryAnimation
     {
+        // Twemoji U+1F43E paw print path (Apache 2.0), 200x240 viewBox with translate(78,10) scale(1.55)
+        public const string PawPathData =
+            "M16.706 16.113c0 4.483-2.554 2.038-5.706 2.038-3.151 0-5.706 2.446-5.706-2.038C5.294 13.187" +
+            "7.849 10 11 10c3.151 0 5.706 3.187 5.706 6.113zM5.074 8.037c0.393 1.335.007 2.625-0.862" +
+            "2.881-0.87.256-1.893-0.619-2.286-1.955-0.393-1.335-0.008-2.625.862-2.881.87-0.256 1.893.619" +
+            "2.286 1.955zm15 0.944c-0.407 1.332-1.442 2.196-2.312" +
+            "1.93-0.87-0.266-1.244-1.561-0.837-2.893.407-1.332 1.442-2.196 2.312-1.93.869.266 1.244 1.561.837" +
+            "2.893zM9.964 4.122c0.366 1.898-0.217 3.606-1.302" +
+            "3.815-1.084.208-2.26-1.161-2.625-3.059-0.367-1.898.216-3.606 1.301-3.815C8.423.854 9.599 2.224" +
+            "9.964 4.122zm5.996.778c-0.387 1.894-1.578 3.25-2.66" +
+            "3.029-1.082-0.221-1.646-1.936-1.259-3.83.387-1.894 1.578-3.25 2.66-3.029 1.082.222 1.645 1.936" +
+            "1.259 3.83zm14.746 27.213c0 4.483-2.555 2.038-5.706 2.038s-5.706 2.445-5.706-2.038C19.294 29.188" +
+            "21.849 26 25 26s5.706 3.188 5.706 6.113zm-11.632-8.077c0.394 1.336.007 2.626-0.862" +
+            "2.882-0.87.256-1.893-0.619-2.286-1.954-0.393-1.336-0.007-2.626.862-2.882.87-0.256 1.893.619" +
+            "2.286 1.954zm15 0.945c-0.407 1.332-1.442 2.196-2.312" +
+            "1.93-0.869-0.266-1.244-1.561-0.837-2.892.407-1.332 1.442-2.196 2.312-1.93.869.265 1.244 1.56.837" +
+            "2.892zm-10.11-4.859c0.365 1.897-0.218 3.606-1.302" +
+            "3.814-1.085.209-2.261-1.16-2.626-3.059-0.365-1.898.218-3.606 1.302-3.815 1.085-0.208 2.261 1.162" +
+            "2.626 3.06zm5.996.778c-0.388 1.893-1.578 3.25-2.66" +
+            "3.029-1.082-0.222-1.647-1.937-1.26-3.83.388-1.894 1.578-3.25 2.66-3.029 1.082.222 1.647 1.937" +
+            "1.26 3.83z";
+
         public static void Show(Shell shell, string title, string note)
         {
             var w = shell;
-            // a small overlay window near the top-center of the shell: paw presses a folded paper,
-            // paper unfolds to reveal the todo; click anywhere to dismiss (does not steal main focus)
             var overlay = new Window
             {
-                Width = 260, Height = 150,
+                Width = 250, Height = 280,
                 WindowStyle = WindowStyle.None,
                 AllowsTransparency = true,
                 Background = Brushes.Transparent,
@@ -362,87 +383,159 @@ namespace WallpaperMemo
                 ShowInTaskbar = false,
                 Topmost = true,
             };
-            overlay.Left = w.Left + w.Width / 2 - 130;
-            overlay.Top = w.Top + 30;
+            if (w.Left < -5000)   // animtest: main window parked off-screen -> center on primary work area
+            {
+                overlay.Left = SystemParameters.WorkArea.Width / 2 - 125;
+                overlay.Top = SystemParameters.WorkArea.Height / 2 - 150;
+            }
+            else
+            {
+                overlay.Left = w.Left + w.Width / 2 - 125;
+                overlay.Top = w.Top + 10;
+            }
 
-            var host = new Grid();
-            // paper card
-            var paper = new Border
+            bool darkLine = !WallpaperMode.IsWallpaperBright();
+            var lineColor = darkLine ? Color.FromRgb(242, 239, 230) : Color.FromRgb(53, 49, 43);
+            var lineBrush = new SolidColorBrush(lineColor);
+
+            var canvas = new Canvas { Width = 200, Height = 240, HorizontalAlignment = HorizontalAlignment.Center, Opacity = 0.96 };
+            canvas.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 10, ShadowDepth = 2, Opacity = 0.3 };
+
+            // paper group (line-drawn unfolded sheet + fold lines), starts lower and transparent
+            var paperG = new Canvas { Width = 200, Height = 240 };
+            var paperPath = new System.Windows.Shapes.Path
             {
-                CornerRadius = new CornerRadius(12),
-                Background = new SolidColorBrush(Color.FromArgb(242, 252, 248, 240)),
-                Padding = new Thickness(14, 26, 14, 12),
-                VerticalAlignment = VerticalAlignment.Bottom,
-                Opacity = 0,
-                RenderTransform = new TranslateTransform(0, 60),
-                Cursor = System.Windows.Input.Cursors.Hand,
+                Data = System.Windows.Media.Geometry.Parse("M 14 34 L 186 28 L 190 206 Q 100 220 10 210 Z"),
+                Stroke = lineBrush, StrokeThickness = 5,
+                StrokeLineJoin = PenLineJoin.Round,
             };
-            paper.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 22, ShadowDepth = 3, Opacity = 0.5 };
-            var paperStack = new StackPanel();
-            paperStack.Children.Add(new TextBlock
+            paperG.Children.Add(paperPath);
+            foreach (var fl in new[] { new Tuple<double, double, double, double>(100, 31, 100, 213),
+                                       new Tuple<double, double, double, double>(55, 36, 52, 210),
+                                       new Tuple<double, double, double, double>(147, 33, 149, 212) })
             {
-                Text = "🐾 " + title,
-                Foreground = new SolidColorBrush(Color.FromRgb(60, 55, 48)),
-                FontSize = 13,
-                FontWeight = FontWeights.SemiBold,
-                TextWrapping = TextWrapping.Wrap,
-            });
-            paperStack.Children.Add(new TextBlock
+                var ln = new System.Windows.Shapes.Line
+                {
+                    X1 = fl.Item1, Y1 = fl.Item2, X2 = fl.Item3, Y2 = fl.Item4,
+                    Stroke = lineBrush, StrokeThickness = 3, Opacity = 0.3,
+                };
+                paperG.Children.Add(ln);
+            }
+            // on-paper text (pet.html #paperText: left 24 top 46 width 152);
+            // paper is line-drawn (transparent), so text color must adapt to wallpaper too
+            var titleColor = darkLine
+                ? Color.FromRgb(242, 239, 230)   // dark wallpaper -> warm white text
+                : Color.FromRgb(74, 68, 54);     // light wallpaper -> warm brown (CSS #4A4436)
+            var noteColor = darkLine
+                ? Color.FromRgb(210, 205, 196)
+                : Color.FromRgb(107, 100, 85);   // CSS #6B6455
+            var titleTb = new TextBlock
+            {
+                Text = title,
+                Foreground = new SolidColorBrush(titleColor),
+                FontSize = 13, FontWeight = FontWeights.Bold,
+                TextWrapping = TextWrapping.Wrap, Width = 148,
+                Opacity = 0,
+            };
+            Canvas.SetLeft(titleTb, 24); Canvas.SetTop(titleTb, 52);
+            var noteTb = new TextBlock
             {
                 Text = note,
-                Foreground = new SolidColorBrush(Color.FromRgb(110, 104, 95)),
-                FontSize = 11.5,
-                Margin = new Thickness(0, 6, 0, 0),
-                TextWrapping = TextWrapping.Wrap,
-            });
-            paperStack.Children.Add(new TextBlock
+                Foreground = new SolidColorBrush(noteColor),
+                FontSize = 10.5, TextWrapping = TextWrapping.Wrap, Width = 148,
+                Margin = new Thickness(0, 4, 0, 0),
+                Opacity = 0,
+            };
+            Canvas.SetLeft(noteTb, 24); Canvas.SetTop(noteTb, 74);
+            var dismiss = new TextBlock
             {
                 Text = "点击收起",
-                Foreground = new SolidColorBrush(Color.FromRgb(160, 152, 140)),
-                FontSize = 10,
-                Margin = new Thickness(0, 8, 0, 0),
-                HorizontalAlignment = HorizontalAlignment.Right,
-            });
-            paper.Child = paperStack;
-            host.Children.Add(paper);
-
-            // paw (emoji paw pressing above the paper)
-            var paw = new TextBlock
-            {
-                Text = "🐾",
-                FontSize = 34,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(0, 0, 0, 0),
-                RenderTransform = new TranslateTransform(0, -50),
+                Foreground = new SolidColorBrush(Color.FromRgb(150, 143, 130)),
+                FontSize = 9,
+                Opacity = 0,
             };
-            host.Children.Add(paw);
+            Canvas.SetRight(dismiss, 16); Canvas.SetBottom(dismiss, 24);
+            paperG.Children.Add(titleTb);
+            paperG.Children.Add(noteTb);
+            paperG.Children.Add(dismiss);
+            paperG.Opacity = 0;
+            paperG.RenderTransform = new TranslateTransform(0, 50);
+            paperG.MouseLeftButtonDown += (s, e) => { try { overlay.Close(); } catch { } };
+            Canvas.SetLeft(paperG, 0); Canvas.SetTop(paperG, 0);
+            canvas.Children.Add(paperG);
+
+            // paw (Twemoji fill), starts above the canvas
+            var pawPath = new System.Windows.Shapes.Path
+            {
+                Data = System.Windows.Media.Geometry.Parse(PawPathData),
+                Fill = lineBrush,
+                Stretch = Stretch.None,
+                RenderTransform = new TranslateTransform(78, 10),
+            };
+            var pawG = new Canvas { Width = 200, Height = 240 };
+            // pet.html: translate(78,10) scale(1.55) fill currentColor
+            var pawScale = new ScaleTransform(1.55, 1.55);
+            var pawT = new TransformGroup();
+            pawT.Children.Add(pawScale);
+            pawT.Children.Add(new TranslateTransform(78, 10));
+            pawPath.RenderTransform = pawT;
+            pawG.Children.Add(pawPath);
+            // press animation drives the whole paw group
+            var pawGroupT = new TranslateTransform(0, -190);
+            pawG.RenderTransform = pawGroupT;
+            Canvas.SetLeft(pawG, 0); Canvas.SetTop(pawG, 0);
+            canvas.Children.Add(pawG);
+
+            var host = new Grid { Children = { canvas } };
             overlay.Content = host;
 
             var close = (System.Action)(() =>
             {
                 try { overlay.Close(); } catch { }
             });
-            paper.MouseLeftButtonDown += (s, e) => close();
 
             overlay.Loaded += (s, e) =>
             {
-                var rise = new TranslateTransform(0, 60);
-                paper.RenderTransform = rise;
-                var anim = new DoubleAnimation { From = 60, To = 0, Duration = TimeSpan.FromMilliseconds(450), EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
-                rise.BeginAnimation(TranslateTransform.YProperty, anim);
-                var fade = new DoubleAnimation { From = 0, To = 1, Duration = TimeSpan.FromMilliseconds(380) };
-                paper.BeginAnimation(UIElement.OpacityProperty, fade);
-                // paw bounces down then back up
-                var pawT = (TranslateTransform)paw.RenderTransform;
-                var pawDown = new DoubleAnimation { From = -50, To = 6, Duration = TimeSpan.FromMilliseconds(260), EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
+                // 1) paw presses down
+                var pawDown = new DoubleAnimation
+                {
+                    From = -190, To = 6, Duration = TimeSpan.FromMilliseconds(300),
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                };
                 pawDown.Completed += (s2, e2) =>
                 {
-                    var pawUp = new DoubleAnimation { From = 6, To = -50, Duration = TimeSpan.FromMilliseconds(420), EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut } };
-                    pawT.BeginAnimation(TranslateTransform.YProperty, pawUp);
+                    // 2) paper unfolds upward with overshoot bounce
+                    var paperT = (TranslateTransform)paperG.RenderTransform;
+                    var kf = new DoubleAnimationUsingKeyFrames();
+                    kf.KeyFrames.Add(new System.Windows.Media.Animation.LinearDoubleKeyFrame(50, TimeSpan.Zero));
+                    var f1 = new System.Windows.Media.Animation.EasingDoubleKeyFrame(-9, TimeSpan.FromMilliseconds(300));
+                    f1.EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut };
+                    var f2 = new System.Windows.Media.Animation.EasingDoubleKeyFrame(0, TimeSpan.FromMilliseconds(520));
+                    f2.EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut };
+                    kf.KeyFrames.Add(f1); kf.KeyFrames.Add(f2);
+                    paperT.BeginAnimation(TranslateTransform.YProperty, kf);
+                    var fade = new DoubleAnimation { From = 0, To = 1, Duration = TimeSpan.FromMilliseconds(300) };
+                    paperG.BeginAnimation(UIElement.OpacityProperty, fade);
+                    // 3) text appears after the paper settles
+                    var tfade = new DoubleAnimation { From = 0, To = 1, Duration = TimeSpan.FromMilliseconds(240) };
+                    tfade.BeginTime = TimeSpan.FromMilliseconds(300);
+                    titleTb.BeginAnimation(UIElement.OpacityProperty, tfade);
+                    var nfade = new DoubleAnimation { From = 0, To = 1, Duration = TimeSpan.FromMilliseconds(240) };
+                    nfade.BeginTime = TimeSpan.FromMilliseconds(430);
+                    noteTb.BeginAnimation(UIElement.OpacityProperty, nfade);
+                    var dfade = new DoubleAnimation { From = 0, To = 1, Duration = TimeSpan.FromMilliseconds(240) };
+                    dfade.BeginTime = TimeSpan.FromMilliseconds(430);
+                    dismiss.BeginAnimation(UIElement.OpacityProperty, dfade);
+                    // 4) paw lifts away, resting just above the paper edge
+                    var pawUp = new DoubleAnimation
+                    {
+                        From = 6, To = -44, Duration = TimeSpan.FromMilliseconds(430),
+                        BeginTime = TimeSpan.FromMilliseconds(360),
+                        EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut },
+                    };
+                    pawGroupT.BeginAnimation(TranslateTransform.YProperty, pawUp);
                 };
-                pawT.BeginAnimation(TranslateTransform.YProperty, pawDown);
-                // auto close after 8s
+                pawGroupT.BeginAnimation(TranslateTransform.YProperty, pawDown);
                 var t2 = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
                 t2.Tick += (s2, e2) => { t2.Stop(); close(); };
                 t2.Start();

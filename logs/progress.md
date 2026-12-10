@@ -25,3 +25,5 @@
 [2026-12-11 09:50] Phase 8 → complete；Phase 9（交付入仓）→ in_progress
 [2026-12-11 10:00] Phase 9 ✅：wpf/ 入仓（10个.cs+build.bat+icon.ico+wpf/README.md 使用与结构说明），README 主文档加「公司电脑/受限环境」段落（第四形态），commit+push 成功。WPF 版正式交付。
 [2026-12-11 10:00] 全部 Phase complete。用户公司电脑使用路径：拷 wpf/ 到公司电脑 → build.bat → Memo.exe（或 VS F5）。
+[2026-12-11 22:30] UI/演出美化（用户批「没有之前版本好看」后）：①主窗——窗口阴影(CSS 0 8px 40px 对应 DropShadow)+标题栏 bg2 分隔线+窄条图标化(📌⚡⚙)+输入框圆角深底+placeholder+焦点accent边+toast accent边框；②卡片——字号13.5/圆角8/方形勾选框(accent实底)/置顶金底/「+设提醒」胶囊/已提醒金色✓胶囊(时间戳去重)；③演出重做——Twemoji🐾专业path(Apache2.0,同Electron pet.html)+线描纸条(卷边+折痕)+爪按→纸弹跳(关键帧过冲)→文字浮现节奏；④颜色全部随壁纸明暗自适应(新增 IsWallpaperBright 亮度判定)。验收：离屏渲染(新 --animrender/--uirender 模式)→UI 8.5/10 演出 7.5/10，剩余扣分项均为 Electron 原版同款特征。踩坑：离屏渲染 DropShadow 软件渲染极慢(RTB前摘除)；Border模板单Child限制(placeholder套Grid)；C#5 无 Canvas.Left 初始化器/BackEase 争议(关键帧替代)。实测：演出弹8s正常(anim-debug.log证实)，用户全屏应用时Topmost被盖+虚拟桌面切换导致此前抓拍失败。
+[2026-12-11 22:30] 本地 commit（不推送，等用户本地验证点头）
