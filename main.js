@@ -7,12 +7,23 @@ const fs = require('fs');
 const wallpaper = require('./wallpaper');
 const { nextDue } = require('./lib/matcher');
 
-// 数据目录：安装版/源码运行=应用目录下 data/；
-// portable exe（0.2.0 曾发布）运行时被解压到 %TEMP%，__dirname 会指向临时目录，
-// 用 electron-builder 注入的 PORTABLE_EXECUTABLE_DIR 定位到 exe 真实位置，数据才不丢
-const DATA_DIR = process.env.PORTABLE_EXECUTABLE_DIR
-  ? path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'data')
-  : path.join(__dirname, 'data');
+// 数据目录解析（按运行形态）：
+// - portable exe（0.2.0 遗留）：解压跑在 %TEMP%，用 electron-builder 注入的
+//   PORTABLE_EXECUTABLE_DIR 定位 exe 真实位置
+// - 打包形态（nsis 安装版 / zip 免安装版）：__dirname 在 app.asar 内部（只读虚拟文件系统，
+//   v0.2.0/v0.2.1 在此启动即炸：ensureDataDir 的 mkdirSync 抛错 → 无窗口无托盘），
+//   数据放 exe 旁（zip=解压目录，Setup=用户级安装目录）；exe 旁不可写才回退 Roaming userData
+// - 开发形态（npm start）：项目目录下 data/
+function resolveDataDir() {
+  if (process.env.PORTABLE_EXECUTABLE_DIR) return path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'data');
+  if (__dirname.includes('app.asar')) {
+    const beside = path.join(path.dirname(app.getPath('exe')), 'data');
+    try { fs.mkdirSync(beside, { recursive: true }); return beside; } catch {}
+    return path.join(app.getPath('userData'), 'data');
+  }
+  return path.join(__dirname, 'data');
+}
+const DATA_DIR = resolveDataDir();
 const ASSETS = path.join(__dirname, 'assets');
 let wallpaperMode = false; // 贴壁纸模式标记
 
