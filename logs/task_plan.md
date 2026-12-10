@@ -35,8 +35,8 @@ VS F5 调试运行或本地编译，全程不碰「外来 exe」。
 
 ## 进度索引
 - 模式：fallback:WPF 重写（spec-kit 不适用）
-- 最新产物：（未产出）
-- 断点：Phase 1 骨架窗口
+- 最新产物：wpf/（10 .cs + build.bat + icon.ico + README）已 push master
+- 断点：无（全部完成）
 - 切回条件：不适用
 
 ## Phases
@@ -54,7 +54,7 @@ VS F5 调试运行或本地编译，全程不碰「外来 exe」。
 <!-- 6a WorkerW 嵌入+就地融合 → 6b 透明度+鼠标穿透 → 6c Alt+N mini/full → 6d 壁纸明暗自适应配色 → 6e 编译截图自测 -->
 ### Phase 7: 托盘/自启/备份 — status: pending
 <!-- 7a NotifyIcon 托盘(常驻+菜单) → 7b 开机自启(注册表Run) → 7c 备份导出/导入 → 7d 编译截图自测 -->
-### Phase 8: 性能与打磨 — status: pending
+### Phase 8: 性能与打磨 — status: complete
 <!-- 8a 启动时间/内存实测 → 8b 待机CPU实测 → 8c 视觉细节(字体/间距/动画手感) → 8d 全功能回归清单 → 8e 用户过目截图包 -->
-### Phase 9: 交付 — status: pending
+### Phase 9: 交付 — status: complete
 <!-- 9a 源码+build.bat 入仓 → 9b README 第四形态说明(公司电脑使用指引) → 9c commit+push → 9d 记录收尾 -->

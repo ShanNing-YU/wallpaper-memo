@@ -23,3 +23,5 @@
 [2026-12-10 20:10] Phase 7 → complete；Phase 8（性能与打磨）→ in_progress
 [2026-12-11 09:50] Phase 8 ✅：回归 13 项全过——勾选toggle双向✓(像素分析定位check圆心30,195/218) 置顶toggle✓(hover后📌@335,192) 删除→回收站✓(alive=0 trashed=1) 搜索过滤✓(搜「买菜」只剩「买菜做饭」) + 昨晚已验证的添加/自然语言/提醒演出/贴壁纸/回收站/规则/设置。踩坑(重大)：click-through状态下窗口收不到MouseMove→永远无法自解穿透，改为GetCursorPos全局轮询120ms(Electron同款设计)。性能终测：启动1.6-2.0s/内存83-86MB/待机CPU≈0.5%。打磨：repeat顺延到未来(防连弹)、Toast去DropShadow。人工项：托盘双击/拖拽/备份对话框。
 [2026-12-11 09:50] Phase 8 → complete；Phase 9（交付入仓）→ in_progress
+[2026-12-11 10:00] Phase 9 ✅：wpf/ 入仓（10个.cs+build.bat+icon.ico+wpf/README.md 使用与结构说明），README 主文档加「公司电脑/受限环境」段落（第四形态），commit+push 成功。WPF 版正式交付。
+[2026-12-11 10:00] 全部 Phase complete。用户公司电脑使用路径：拷 wpf/ 到公司电脑 → build.bat → Memo.exe（或 VS F5）。
