@@ -5,13 +5,21 @@ const { execSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
-const user32 = koffi.load('user32.dll');
-// HWND 用 int64 值语义（x64 参数槽 64 位，FFI 惯例）；koffi 参数类型必须放数组
-const FindWindowW = user32.func('__stdcall', 'FindWindowW', 'int64', ['str16', 'str16']);
-const FindWindowExW = user32.func('__stdcall', 'FindWindowExW', 'int64', ['int64', 'int64', 'str16', 'str16']);
-const SendMessageTimeoutW = user32.func('__stdcall', 'SendMessageTimeoutW', 'int64', ['int64', 'uint32', 'int64', 'int64', 'uint32', 'uint32', 'void *']);
-const SetParent = user32.func('__stdcall', 'SetParent', 'int64', ['int64', 'int64']);
-const SetWindowPos = user32.func('__stdcall', 'SetWindowPos', 'bool', ['int64', 'int64', 'int', 'int', 'int', 'int', 'uint32']);
+// 降级保护：原生 API 加载失败（如环境缺 DLL/杀软拦截）时模块仍可 require，
+// 贴壁纸相关函数返回安全默认值，应用其余功能不受影响
+let _native = null;
+try {
+  const user32 = koffi.load('user32.dll');
+  // HWND 用 int64 值语义（x64 参数槽 64 位，FFI 惯例）；koffi 参数类型必须放数组
+  const FindWindowW = user32.func('__stdcall', 'FindWindowW', 'int64', ['str16', 'str16']);
+  const FindWindowExW = user32.func('__stdcall', 'FindWindowExW', 'int64', ['int64', 'int64', 'str16', 'str16']);
+  const SendMessageTimeoutW = user32.func('__stdcall', 'SendMessageTimeoutW', 'int64', ['int64', 'uint32', 'int64', 'int64', 'uint32', 'uint32', 'void *']);
+  const SetParent = user32.func('__stdcall', 'SetParent', 'int64', ['int64', 'int64']);
+  const SetWindowPos = user32.func('__stdcall', 'SetWindowPos', 'bool', ['int64', 'int64', 'int', 'int', 'int', 'int', 'uint32']);
+  _native = { FindWindowW, FindWindowExW, SendMessageTimeoutW, SetParent, SetWindowPos };
+} catch (err) {
+  console.error('[wallpaper] native API unavailable, wallpaper features disabled:', err.message);
+}
 
 const SMTO_ABORTIFHUNG = 2;
 const SWP_NOZORDER = 0x0004;
@@ -47,6 +55,8 @@ function getWallpaperImage() {
 
 // ---------- WorkerW 桌面嵌入 ----------
 function findWorkerW() {
+  if (!_native) return null;
+  const { FindWindowW, FindWindowExW, SendMessageTimeoutW } = _native;
   const progman = FindWindowW('Progman', null);
   if (!progman) return null;
   // 广播 0x0523 让系统生成新的 WorkerW（分图层）
@@ -67,6 +77,8 @@ function findWorkerW() {
 
 // electronWin: Electron BrowserWindow；displayBounds: {x,y,width,height} 物理像素
 function embedToDesktop(win, displayBounds) {
+  if (!_native) return false;
+  const { SetParent, SetWindowPos } = _native;
   const hwndBuf = win.getNativeWindowHandle();
   const hwnd = hwndBuf.readBigInt64LE(0);
   const workerW = findWorkerW();
@@ -79,6 +91,8 @@ function embedToDesktop(win, displayBounds) {
 }
 
 function detachFromDesktop(win) {
+  if (!_native) return false;
+  const { SetParent } = _native;
   const hwndBuf = win.getNativeWindowHandle();
   const hwnd = hwndBuf.readBigInt64LE(0);
   SetParent(Number(hwnd), 0);
@@ -87,6 +101,8 @@ function detachFromDesktop(win) {
 
 // 用物理像素定位窗口（嵌入后 Electron setBounds 坐标系不可靠）
 function setWindowRect(win, x, y, w, h) {
+  if (!_native) return false;
+  const { SetWindowPos } = _native;
   const hwndBuf = win.getNativeWindowHandle();
   const hwnd = hwndBuf.readBigInt64LE(0);
   SetWindowPos(Number(hwnd), 0, x, y, w, h, SWP_NOZORDER | SWP_SHOWWINDOW);

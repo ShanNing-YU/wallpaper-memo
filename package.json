@@ -1,6 +1,6 @@
 {
   "name": "wallpaper-memo",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Wallpaper Memo — a local-first desktop memo that lives on your wallpaper. Sticky notes, todos, natural-language reminders; a cat paw delivers your reminders as paper notes. No cloud, no telemetry.",
   "main": "main.js",
   "scripts": {
@@ -32,26 +32,28 @@
       "!ui_test.js"
     ],
     "win": {
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        },
-        {
-          "target": "portable",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
-      "icon": "build/icon.ico"
+     "target": [
+      {
+       "target": "nsis",
+       "arch": [
+        "x64"
+       ]
+      },
+      {
+       "target": "zip",
+       "arch": [
+        "x64"
+       ]
+      }
+     ],
+     "icon": "build/icon.ico"
     },
     "nsis": {
-      "oneClick": true,
-      "perMachine": false,
-      "deleteAppDataOnUninstall": false
+     "oneClick": false,
+     "perMachine": false,
+     "allowToChangeInstallationDirectory": true,
+     "deleteAppDataOnUninstall": false,
+     "runAfterFinish": true
     }
   }
 }

@@ -7,7 +7,12 @@ const fs = require('fs');
 const wallpaper = require('./wallpaper');
 const { nextDue } = require('./lib/matcher');
 
-const DATA_DIR = path.join(__dirname, 'data');
+// 数据目录：安装版/源码运行=应用目录下 data/；
+// portable exe（0.2.0 曾发布）运行时被解压到 %TEMP%，__dirname 会指向临时目录，
+// 用 electron-builder 注入的 PORTABLE_EXECUTABLE_DIR 定位到 exe 真实位置，数据才不丢
+const DATA_DIR = process.env.PORTABLE_EXECUTABLE_DIR
+  ? path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'data')
+  : path.join(__dirname, 'data');
 const ASSETS = path.join(__dirname, 'assets');
 let wallpaperMode = false; // 贴壁纸模式标记
 
@@ -265,7 +270,7 @@ function registerIpc() {
   });
   ipcMain.handle('settings:get', () => readJSON('settings.json', {}));
   // ---- 备份：导出=整个 data/ 拷到用户选的位置；导入=选备份文件夹拷回并重启 ----
-  const DATA_DIR = path.join(__dirname, 'data');
+  // （DATA_DIR 用顶部的模块级定义，含 portable 感知）
   ipcMain.handle('backup:export', async () => {
     const r = await dialog.showSaveDialog(mainWindow, {
       title: '导出备份',

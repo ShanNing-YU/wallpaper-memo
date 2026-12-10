@@ -30,5 +30,6 @@ jobs:
           name: windows-${{ github.ref_name }}
           path: |
             dist/*.exe
+            dist/*.zip
             dist/*.yml
           if-no-files-found: error
