@@ -1,0 +1,253 @@
+﻿// Tray (NotifyIcon), close-to-tray, autostart (HKCU Run key), settings window, backup export/import
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Input;
+using WF = System.Windows.Forms;
+
+namespace WallpaperMemo
+{
+    public class TrayService : IDisposable
+    {
+        readonly Shell shell;
+        readonly WF.NotifyIcon icon;
+        bool realExit;
+
+        public TrayService(Shell shell)
+        {
+            this.shell = shell;
+            icon = new WF.NotifyIcon
+            {
+                Text = "桌面备忘录",
+                Visible = true,
+            };
+            try
+            {
+                var icoPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "icon.ico");
+                icon.Icon = File.Exists(icoPath)
+                    ? new System.Drawing.Icon(icoPath)
+                    : System.Drawing.SystemIcons.Application;
+            }
+            catch { icon.Icon = System.Drawing.SystemIcons.Application; }
+
+            var menu = new WF.ContextMenuStrip();
+            menu.Items.Add("打开备忘录", null, (s, e) => ShowMain());
+            var petItem = new WF.ToolStripMenuItem("平时也显示猫爪（未实现，Phase 8）");
+            petItem.Enabled = false;
+            menu.Items.Add(petItem);
+            menu.Items.Add(new WF.ToolStripSeparator());
+            menu.Items.Add("退出", null, (s, e) => { realExit = true; icon.Visible = false; shell.Close(); });
+            icon.ContextMenuStrip = menu;
+            icon.DoubleClick += (s, e) => ShowMain();
+
+            // close (✕) hides to tray instead of exiting - same as the Electron edition
+            shell.Closing += (s, e) =>
+            {
+                if (!realExit) { e.Cancel = true; shell.Hide(); }
+            };
+        }
+
+        public void ShowMain()
+        {
+            shell.Show();
+            shell.WindowState = WindowState.Normal;
+            shell.Activate();
+        }
+
+        public void Dispose()
+        {
+            icon.Visible = false;
+            icon.Dispose();
+        }
+    }
+
+    public static class Autostart
+    {
+        const string RunKey = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+        const string ValueName = "WallpaperMemo";
+
+        public static bool GetEnabled()
+        {
+            using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey, false))
+            {
+                return k != null && k.GetValue(ValueName) != null;
+            }
+        }
+
+        public static bool SetEnabled(bool on)
+        {
+            try
+            {
+                using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey, true))
+                {
+                    if (k == null) return false;
+                    if (on) k.SetValue(ValueName, "\"" + System.Reflection.Assembly.GetExecutingAssembly().Location + "\"");
+                    else if (k.GetValue(ValueName) != null) k.DeleteValue(ValueName);
+                    return true;
+                }
+            }
+            catch { return false; }
+        }
+    }
+
+    public static class SettingsWindow
+    {
+        public static void Open(Shell shell)
+        {
+            var win = new Window
+            {
+                Title = "设置",
+                SizeToContent = SizeToContent.Height,
+                Width = 400,
+                WindowStartupLocation = WindowStartupLocation.CenterScreen,
+                Background = Theme.Bg2Brush,
+                ResizeMode = ResizeMode.NoResize,
+                WindowStyle = WindowStyle.ToolWindow,
+            };
+            var root = new StackPanel { Margin = new Thickness(16) };
+
+            // --- autostart ---
+            var row1 = new DockPanel { Margin = new Thickness(0, 0, 0, 14), LastChildFill = false };
+            var t1 = new StackPanel();
+            t1.Children.Add(new TextBlock { Text = "开机自启", Foreground = Theme.FgBrush, FontSize = 13 });
+            t1.Children.Add(new TextBlock { Text = "开机后自动运行，待办清单直接在桌面上", Foreground = Theme.FgDimBrush, FontSize = 11, Margin = new Thickness(0, 2, 0, 0) });
+            var loginBtn = new Button
+            {
+                Padding = new Thickness(12, 5, 12, 5),
+                Background = Theme.CardBrush,
+                Foreground = Theme.FgBrush,
+                BorderThickness = new Thickness(0),
+                Cursor = Cursors.Hand,
+                FontSize = 12,
+            };
+            Action syncLogin = () =>
+            {
+                bool on = Autostart.GetEnabled();
+                loginBtn.Content = on ? "已开启" : "已关闭";
+                loginBtn.Background = on ? Theme.Brush(Theme.Ok) : Theme.CardBrush;
+            };
+            loginBtn.Click += (s, e) =>
+            {
+                bool next = !(loginBtn.Content as string == "已开启");
+                Autostart.SetEnabled(next);
+                syncLogin();
+                shell.Toast(next ? "已开启开机自启" : "已关闭开机自启");
+            };
+            syncLogin();
+            DockPanel.SetDock(loginBtn, Dock.Right);
+            row1.Children.Add(loginBtn);
+            row1.Children.Add(t1);
+            root.Children.Add(row1);
+
+            // --- opacity ---
+            var row2 = new DockPanel { Margin = new Thickness(0, 0, 0, 14), LastChildFill = false };
+            var t2 = new StackPanel();
+            t2.Children.Add(new TextBlock { Text = "窗口透明度", Foreground = Theme.FgBrush, FontSize = 13 });
+            t2.Children.Add(new TextBlock { Text = "贴桌面时调低更融入壁纸", Foreground = Theme.FgDimBrush, FontSize = 11, Margin = new Thickness(0, 2, 0, 0) });
+            var slider = new Slider
+            {
+                Minimum = 0.5, Maximum = 1, Value = shell.Opacity,
+                Width = 120, VerticalAlignment = VerticalAlignment.Center,
+            };
+            slider.ValueChanged += (s, e) => { shell.Opacity = slider.Value; };
+            slider.ValueChanged += (s, e) =>
+            {
+                var st = Store.Read<Settings>("settings.json", new Settings());
+                st.opacity = slider.Value;
+                Store.Write("settings.json", st);
+            };
+            DockPanel.SetDock(slider, Dock.Right);
+            row2.Children.Add(slider);
+            row2.Children.Add(t2);
+            root.Children.Add(row2);
+
+            // --- export / import ---
+            var row3 = new DockPanel { Margin = new Thickness(0, 0, 0, 14), LastChildFill = false };
+            var t3 = new StackPanel();
+            t3.Children.Add(new TextBlock { Text = "导出备份", Foreground = Theme.FgBrush, FontSize = 13 });
+            t3.Children.Add(new TextBlock { Text = "把全部数据（待办/规则/设置）存到你选的位置", Foreground = Theme.FgDimBrush, FontSize = 11, Margin = new Thickness(0, 2, 0, 0) });
+            var exp = new Button
+            {
+                Content = "导出",
+                Padding = new Thickness(14, 5, 14, 5),
+                Background = Theme.CardBrush, Foreground = Theme.FgBrush,
+                BorderThickness = new Thickness(0), Cursor = Cursors.Hand, FontSize = 12,
+            };
+            exp.Click += (s, e) => Export(shell);
+            DockPanel.SetDock(exp, Dock.Right);
+            row3.Children.Add(exp);
+            row3.Children.Add(t3);
+            root.Children.Add(row3);
+
+            var row4 = new DockPanel { LastChildFill = false };
+            var t4 = new StackPanel();
+            t4.Children.Add(new TextBlock { Text = "导入备份", Foreground = Theme.FgBrush, FontSize = 13 });
+            t4.Children.Add(new TextBlock { Text = "选之前导出的备份文件夹，导入后应用重启", Foreground = Theme.FgDimBrush, FontSize = 11, Margin = new Thickness(0, 2, 0, 0) });
+            var imp = new Button
+            {
+                Content = "导入",
+                Padding = new Thickness(14, 5, 14, 5),
+                Background = Theme.CardBrush, Foreground = Theme.FgBrush,
+                BorderThickness = new Thickness(0), Cursor = Cursors.Hand, FontSize = 12,
+            };
+            imp.Click += (s, e) => Import(shell);
+            DockPanel.SetDock(imp, Dock.Right);
+            row4.Children.Add(imp);
+            row4.Children.Add(t4);
+            root.Children.Add(row4);
+
+            win.Content = root;
+            win.Show();
+        }
+
+        static void Export(Shell shell)
+        {
+            var dlg = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = "导出备份",
+                FileName = "桌面备忘录-backup-" + DateTime.Now.ToString("yyyy-MM-dd"),
+                Filter = "文件夹|*.*",
+            };
+            if (dlg.ShowDialog() != true) return;
+            var dir = dlg.FileName + "-data";
+            try
+            {
+                Directory.CreateDirectory(dir);
+                foreach (var f in new[] { "notes.json", "todos.json", "rules.json", "settings.json" })
+                {
+                    var src = Path.Combine(Store.DataDir, f);
+                    if (File.Exists(src)) File.Copy(src, Path.Combine(dir, f), true);
+                }
+                shell.Toast("备份已导出到：" + dir, 5000);
+            }
+            catch (Exception err) { shell.Toast("导出失败：" + err.Message, 5000); }
+        }
+
+        static void Import(Shell shell)
+        {
+            var dlg = new System.Windows.Forms.FolderBrowserDialog { Description = "选择之前导出的备份文件夹" };
+            if (dlg.ShowDialog() != WF.DialogResult.OK) return;
+            var src = dlg.SelectedPath;
+            bool any = false;
+            try
+            {
+                foreach (var f in new[] { "notes.json", "todos.json", "rules.json", "settings.json" })
+                {
+                    var sf = Path.Combine(src, f);
+                    if (!File.Exists(sf)) continue;
+                    File.Copy(sf, Path.Combine(Store.DataDir, f), true);
+                    any = true;
+                }
+            }
+            catch (Exception err) { shell.Toast("导入失败：" + err.Message, 5000); return; }
+            if (!any) { shell.Toast("所选文件夹里没有备份文件", 4000); return; }
+            // restart the app to apply imported data
+            var exe = System.Reflection.Assembly.GetExecutingAssembly().Location;
+            System.Diagnostics.Process.Start(exe);
+            Application.Current.Shutdown();
+        }
+    }
+}
