@@ -26,26 +26,13 @@ namespace WallpaperMemo
                 SizeToContent = SizeToContent.Height,
                 Width = 380,
                 MaxHeight = 480,
-                WindowStartupLocation = WindowStartupLocation.CenterScreen,
+                WindowStartupLocation = WindowStartupLocation.Manual,
                 Background = Theme.Bg2Brush,
                 ResizeMode = ResizeMode.NoResize,
                 WindowStyle = WindowStyle.ToolWindow,
             };
-
-            win.Loaded += (s2, e2) =>
-            {
-                try
-                {
-                    var wa = SystemParameters.WorkArea;
-                    double x = shell.Left + shell.ActualWidth + 8;
-                    if (x + win.ActualWidth > wa.Right) x = shell.Left - win.ActualWidth - 8;
-                    if (x < wa.Left) x = wa.Left + 8;
-                    double y = shell.Top;
-                    if (y + win.ActualHeight > wa.Bottom) y = wa.Bottom - win.ActualHeight - 8;
-                    win.Left = x; win.Top = y;
-                }
-                catch { }
-            };
+            // 2026-12-12 user: open beside the memo, not screen center
+            shell.PlaceBeside(win);
 
             WinGate.Register("trash", win);            var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(12) };
             var list = new StackPanel();
@@ -170,26 +157,13 @@ namespace WallpaperMemo
                 SizeToContent = SizeToContent.Height,
                 Width = 400,
                 MaxHeight = 480,
-                WindowStartupLocation = WindowStartupLocation.CenterScreen,
+                WindowStartupLocation = WindowStartupLocation.Manual,
                 Background = Theme.Bg2Brush,
                 ResizeMode = ResizeMode.NoResize,
                 WindowStyle = WindowStyle.ToolWindow,
             };
-
-            win.Loaded += (s2, e2) =>
-            {
-                try
-                {
-                    var wa = SystemParameters.WorkArea;
-                    double x = shell.Left + shell.ActualWidth + 8;
-                    if (x + win.ActualWidth > wa.Right) x = shell.Left - win.ActualWidth - 8;
-                    if (x < wa.Left) x = wa.Left + 8;
-                    double y = shell.Top;
-                    if (y + win.ActualHeight > wa.Bottom) y = wa.Bottom - win.ActualHeight - 8;
-                    win.Left = x; win.Top = y;
-                }
-                catch { }
-            };
+            // 2026-12-12 user: open beside the memo, not screen center
+            shell.PlaceBeside(win);
 
             WinGate.Register("weekstats", win);            var body = new StackPanel { Margin = new Thickness(16) };
             int total = s.undoneCount + s.doneCount;

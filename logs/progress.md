@@ -97,3 +97,8 @@
 - 12-12 19:45 【审计】wrapup_audit.py：[1] 1 项=backup/2026-12-10（人工否决：应用自身 3 天滚动备份机制产物，今日自动滚掉，非垃圾）；[2b][3][4][5] 全 0；[7] 活跃项目不打完结标记 ✓。
 - 12-12 19:50 【死代码审计 41 方法定义交叉比对 → 4 候选 → 人工逐判 3 真死】：①Wallpaper.cs ApplyWallpaperTheme+GetWallpaperPath+Kmeans+RgbToHsl+Hsl2Rgb（~130 行，注释自述「不再绘制面板」，功能被 IsWallpaperBright 取代；Electron 原版 renderer.js kmeansMainColor 仍在仓库可重移植）②Rules.cs TextBoxHelper 附加属性（注册从未调用，真 placeholder 由 Shell.StyleInput 实现）③PetStage.cs SampleLuminance（IsWallpaperBright 走注册表+BitmapFrame 采样，不经过它）。ShowExisting 零实现有调用方（Phase 7 单例唤醒 TODO）保留。共删 ~170 行，git 历史可回滚。
 - 12-12 19:55 BUILD OK + uirender 回归通过 + 应用重启（PID 见 tasklist）。data/ 打 _PROD、wpf/ 打 _REF。
+- 12-12 20:15 用户验收反馈：「贴壁纸之后不需要有拖动窗口和设置；设置和规则不要再屏幕中间出现，在备忘录的地方出现；其他的问题不大」→ 三处改动：
+- 12-12 20:20 【贴壁纸减法】①抓手拖拽缩放贴壁纸模式隐藏（Shell.cs BuildUi gripGrid.Visibility = !Skin.IsWallpaper，普通模式保留）②齿轮菜单删「设置」项（剩：提醒规则/测试提醒/切回普通窗口/收起，tooltip 同步改）。
+- 12-12 20:25 【弹窗定位统一】根因实证：CenterScreen+Loaded 定位会被 WPF CenterScreen 在布局完成时覆盖回居中（规则/回收站/小结三窗实锤：UIA 实测 1144=正中；设置窗因 Manual 而生效 1584）。修法：Shell.PlaceBeside(Window) 公共方法（PointFromScreen 反推主窗屏幕 DIP 坐标，NaN/DPI 免疫，右侧优先左侧兜底 WorkArea 钳制），规则/设置/回收站/本周小结四窗全部改 Manual+PlaceBeside。UIA 实测：规则/设置/贴壁纸模式开规则窗全部精确落在主窗旁（1668,189 = 主窗 2076 左侧 -400-8）。
+- 12-12 20:30 【滑条初值「bug」撤销】实证：uiScale=1.3 时设置窗字体滑条正确显示 1.3（透明度 1.0 同理）。早前读到的 1 是当时 settings 真实值（历史状态），Ui.V 加载链正常，非 bug。
+- 12-12 20:30 BUILD OK + uirender 回归过 + 应用重启（普通模式=用户原状态）。测试脚本/截图已清。

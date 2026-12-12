@@ -28,8 +28,30 @@ namespace WallpaperMemo
         public RulesPane Rules;
         System.Windows.Threading.DispatcherTimer toastTimer;
 
-        // rebuild the whole visual tree with the current skin (wallpaper <-> normal)
-                System.Windows.Threading.DispatcherTimer scaleT;
+        // open a dialog right beside the memo window (user 2026-12-12: not screen center).
+        // Uses PointFromScreen so it never depends on shell.Left (NaN-safe, DPI-safe).
+        public void PlaceBeside(Window w)
+        {
+            try
+            {
+                var p = PointFromScreen(new Point(0, 0));   // screen origin in this window's DIP space
+                double sx = -p.X, sy = -p.Y;                // memo top-left in screen DIP coords
+                var wa = SystemParameters.WorkArea;
+                double x = sx + ActualWidth + 8;            // prefer the right side
+                if (x + w.Width > wa.Right) x = sx - w.Width - 8;   // flip to the left
+                if (x < wa.Left) x = wa.Left + 8;
+                double y = sy;
+                if (y + w.ActualHeight > wa.Bottom) y = wa.Bottom - w.ActualHeight - 8;
+                if (y < wa.Top) y = wa.Top + 8;
+                w.WindowStartupLocation = WindowStartupLocation.Manual;
+                w.Left = x; w.Top = y;
+            }
+            catch { }
+        }
+
+
+        System.Windows.Threading.DispatcherTimer scaleT;   // font-slider debounce (ApplyUiScale)
+
         public void ApplyUiScale(double v)
         {
             Ui.V = Math.Max(0.85, Math.Min(1.3, v));
@@ -55,7 +77,8 @@ namespace WallpaperMemo
             scaleT.Start();
         }
 
-public void RebuildUi()
+        // rebuild the whole visual tree with the current skin (wallpaper <-> normal)
+        public void RebuildUi()
         {
             // keep window position/size; drop all children and rebuild
             Content = null;
@@ -304,18 +327,15 @@ public void RebuildUi()
             tb.Children.Add(tbRight);
 
             // P9 follow-up: wallpaper mode keeps ONE quiet control — a gear opening
-            // 设置/测试提醒/切回普通/收起 (user: after the island hid there was no
-            // settings entry at all). Normal mode hides it — the island carries everything.
-            var gearBtn = IconBtn(Icons.Make("gear", Theme.FgDim, 15), "设置 / 测试提醒 / 切回普通窗口");
+            // 规则/测试提醒/切回普通/收起. Normal mode hides it — the island carries everything.
+            // 2026-12-12 user: wallpaper mode needs no drag-resize and no settings entry.
+            var gearBtn = IconBtn(Icons.Make("gear", Theme.FgDim, 15), "规则 / 测试提醒 / 切回普通窗口");
             gearBtn.Click += (s, e) =>
             {
                 var cm = new ContextMenu();
                 var miRules = new MenuItem { Header = "提醒规则" };
                 miRules.Click += (s2, e2) => { try { Rules.OpenManager(); } catch { } };
                 cm.Items.Add(miRules);
-                var miSet = new MenuItem { Header = "设置" };
-                miSet.Click += (s2, e2) => { try { SettingsWindow.Open(this); } catch { } };
-                cm.Items.Add(miSet);
                 var miTest = new MenuItem { Header = "测试提醒" };
                 miTest.Click += (s2, e2) =>
                 {
@@ -454,6 +474,8 @@ public void RebuildUi()
             // band never worked for the WorkerW-embedded wallpaper window (and is fiddly
             // under remote desktop); direct mouse tracking on the 24px grip works everywhere
             gripGrid.Tag = "interactive";   // wallpaper click-through must not swallow the grip
+            // 2026-12-12 user: wallpaper mode is fixed-size — no drag-resize grip there
+            gripGrid.Visibility = Skin.IsWallpaper ? Visibility.Collapsed : Visibility.Visible;
             bool gripDrag = false;
             double gw0 = 0, gh0 = 0;
             Point gp0 = new Point(0, 0);
