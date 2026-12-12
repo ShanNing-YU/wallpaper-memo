@@ -67,7 +67,7 @@ public void RebuildUi()
             catch { }
             BuildUi();
             if (Pane != null) Pane.RebindInputs();   // re-attach input handlers to the new controls
-            Pane.Reload();
+            Pane.Reload(true);   // force: fresh empty panes must be refilled even if data unchanged (P8)
         }
 
         public Shell()
@@ -385,14 +385,16 @@ public void RebuildUi()
                 island.Visibility = Visibility.Collapsed;
                 WeekBar.Visibility = Visibility.Collapsed;
                 BtnTrash.Visibility = Visibility.Collapsed;
+                tbRight.Visibility = Visibility.Collapsed;   // P9: 贴桌面不留缩小/关闭按钮（退出走托盘菜单）
                 // reclaim the title bar row so the list starts at the very top
                 grid.RowDefinitions[0].Height = new GridLength(30);
             }
 
-            // ---- visible resize grip at the bottom-right corner ----
+            // ---- visible resize grip at the bottom-right corner (P11: enlarged 16->24 so
+            // remote-desktop users can actually grab it; drag band alone wasn't reachable) ----
             var gripGrid = new Grid
             {
-                Width = 16, Height = 16,
+                Width = 24, Height = 24,
                 HorizontalAlignment = HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Bottom,
                 Cursor = Cursors.SizeNWSE,
@@ -403,8 +405,8 @@ public void RebuildUi()
             {
                 var dotRow = new Border
                 {
-                    Height = 1.5,
-                    Margin = new Thickness(2, 0, 2, 2 + gi * 4),
+                    Height = 2,
+                    Margin = new Thickness(4, 0, 4, 4 + gi * 6),
                     VerticalAlignment = VerticalAlignment.Bottom,
                     CornerRadius = new CornerRadius(1),
                     Background = new SolidColorBrush(Color.FromArgb(150, 235, 240, 248)),

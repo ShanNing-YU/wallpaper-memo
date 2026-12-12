@@ -42,6 +42,11 @@ namespace WallpaperMemo
             var petItem = new WF.ToolStripMenuItem("平时也显示猫爪（未实现，Phase 8）");
             petItem.Enabled = false;
             menu.Items.Add(petItem);
+            menu.Items.Add("设置", null, (s, e) =>
+            {
+                ShowMain();
+                try { SettingsWindow.Open(shell); } catch { }
+            });
             menu.Items.Add(new WF.ToolStripSeparator());
             menu.Items.Add("退出", null, (s, e) => { realExit = true; icon.Visible = false; shell.Close(); });
             icon.ContextMenuStrip = menu;
@@ -200,6 +205,50 @@ namespace WallpaperMemo
             rowFont.Children.Add(fontSlider);
             rowFont.Children.Add(tFont);
             root.Children.Add(rowFont);
+
+            // --- window size presets (P11: dragging is unreliable under remote desktop,
+            // so give three one-click sizes; 中 = factory default and doubles as reset) ---
+            var rowSize = new DockPanel { Margin = new Thickness(0, 0, 0, 14), LastChildFill = false };
+            var tSize = new StackPanel();
+            tSize.Children.Add(new TextBlock { Text = "窗口大小", Foreground = Theme.FgBrush, FontSize = 13 });
+            tSize.Children.Add(new TextBlock { Text = "拖不动窗口边框时，用这三档直接调", Foreground = Theme.FgDimBrush, FontSize = 11, Margin = new Thickness(0, 2, 0, 0) });
+            var sizeBtns = new StackPanel { Orientation = Orientation.Horizontal };
+            Action<double, double> applySize = (w2, h2) =>
+            {
+                try
+                {
+                    double maxW = SystemParameters.WorkArea.Width - 20;
+                    double maxH = SystemParameters.WorkArea.Height - 20;
+                    shell.Width = Math.Max(320, Math.Min(maxW, w2));
+                    shell.Height = Math.Max(400, Math.Min(maxH, h2));
+                    var st = Store.Read<Settings>("settings.json", new Settings());
+                    st.winRect = new double[] { shell.Left, shell.Top, shell.Width, shell.Height };
+                    Store.Write("settings.json", st);
+                    shell.Toast("窗口大小已调整");
+                }
+                catch (Exception err) { shell.Toast("调整失败：" + err.Message, 4000); }
+            };
+            string[] sizeLabels = { "小", "中", "大" };
+            double[] sizeW = { 360, 400, 480 };
+            double[] sizeH = { 500, 580, 700 };
+            for (int si = 0; si < sizeLabels.Length; si++)
+            {
+                var sb = new Button
+                {
+                    Content = sizeLabels[si],
+                    Padding = new Thickness(12, 4, 12, 4),
+                    Margin = new Thickness(0, 0, 6, 0),
+                    Background = Theme.CardBrush, Foreground = Theme.FgBrush,
+                    BorderThickness = new Thickness(0), Cursor = Cursors.Hand, FontSize = 12,
+                };
+                double cw = sizeW[si], ch = sizeH[si];   // C#5: copy loop vars into the closure
+                sb.Click += (s4, e4) => applySize(cw, ch);
+                sizeBtns.Children.Add(sb);
+            }
+            DockPanel.SetDock(sizeBtns, Dock.Right);
+            rowSize.Children.Add(sizeBtns);
+            rowSize.Children.Add(tSize);
+            root.Children.Add(rowSize);
 
             // --- remind region picker (pet:pick-region parity) ---
             var rowPick = new DockPanel { Margin = new Thickness(0, 0, 0, 14), LastChildFill = false };

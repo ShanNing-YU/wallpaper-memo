@@ -46,12 +46,16 @@ namespace WallpaperMemo
             Render();
         }
 
-        public void Reload()
+        public void Reload() { Reload(false); }
+        public void Reload(bool force)
         {
             var loaded = Store.Read<List<Todo>>("todos.json", new List<Todo>());
-            // silent reconcile: skip re-render when nothing changed (avoids scroll jump / flicker)
+            // silent reconcile: skip re-render when nothing changed (avoids scroll jump / flicker).
+            // P8: after RebuildUi the panes are brand-new EMPTY controls while this Pane instance
+            // (and lastSerialized) survive — data unchanged would skip render and leave the list
+            // blank (user saw "调字体大小→全部待办消失"). force=true bypasses the compare.
             var fresh = Store.Serialize(loaded);
-            if (fresh == lastSerialized) { todos.Clear(); todos.AddRange(loaded); return; }
+            if (!force && fresh == lastSerialized) { todos.Clear(); todos.AddRange(loaded); return; }
             lastSerialized = fresh;
             todos.Clear();
             todos.AddRange(loaded);

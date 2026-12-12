@@ -30,8 +30,14 @@ namespace WallpaperMemo
                 return;
             }
             // --uirender: render the main window visual tree off-screen (UI verification)
+            // --uirender --rebuild: run shell.RebuildUi() first (P8: font-slider rebuild path)
+            // --uirender --skin wp-dark|wp-light: force the wallpaper skin (real startup sets it
+            //   in WallpaperMode.Apply; without this the harness always rendered "normal" skin)
             if (args != null && args.Length > 0 && args[0] == "--uirender")
             {
+                UIRenderWindow.TriggerRebuild = Array.IndexOf(args, "--rebuild") >= 0;
+                int si = Array.IndexOf(args, "--skin");
+                if (si >= 0 && si + 1 < args.Length) Skin.Current = args[si + 1];
                 var app = new Application();
                 app.Run(new UIRenderWindow());
                 return;
@@ -244,6 +250,7 @@ namespace WallpaperMemo
 
     public class UIRenderWindow : Window
     {
+        public static bool TriggerRebuild;   // --rebuild: exercise RebuildUi before rendering (P8 check)
         protected override void OnSourceInitialized(EventArgs e)
         {
             base.OnSourceInitialized(e);
@@ -251,6 +258,7 @@ namespace WallpaperMemo
             {
                 var shell = new Shell();
                 shell.Pane.Reload();
+                if (TriggerRebuild) shell.RebuildUi();   // same path the font slider debounce takes
                 var root = shell.Root;
                 var shadow = root.Effect;
                 root.Effect = null;   // software renderer chokes on the big blur
@@ -258,8 +266,22 @@ namespace WallpaperMemo
                 root.Measure(new Size(380, 560));
                 root.Arrange(new Rect(0, 0, 380, 560));
                 root.UpdateLayout();
+                // composite over a dark backdrop: the wallpaper skin panel is transparent BY
+                // DESIGN (real run blends over the wallpaper) — a bare render saves white
+                // text on a white synthetic canvas and reads as "unreadable"
+                var rootParent = root.Parent as System.Windows.Controls.Grid;
+                if (rootParent != null) rootParent.Children.Remove(root);   // detach before re-parenting
+                var backdrop = new Border
+                {
+                    Background = new SolidColorBrush(Color.FromRgb(38, 42, 52)),
+                    Width = 380, Height = 560,
+                    Child = root,
+                };
+                backdrop.Measure(new Size(380, 560));
+                backdrop.Arrange(new Rect(0, 0, 380, 560));
+                backdrop.UpdateLayout();
                 var rtb = new RenderTargetBitmap(380, 560, 96, 96, PixelFormats.Pbgra32);
-                rtb.Render(root);
+                rtb.Render(backdrop);
                 var enc = new PngBitmapEncoder();
                 enc.Frames.Add(BitmapFrame.Create(rtb));
                 using (var fs = System.IO.File.Create(
@@ -276,7 +298,7 @@ namespace WallpaperMemo
                         System.IO.Path.Combine(Shell.DataLogDir(), "uirender-error.log"), err.ToString());
                 }
                 catch { }
-                Close();
+                Environment.Exit(1);   // Close() on a never-shown window leaves app.Run hanging
             }
         }
     }
