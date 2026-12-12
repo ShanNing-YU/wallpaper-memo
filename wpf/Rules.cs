@@ -40,6 +40,8 @@ namespace WallpaperMemo
         readonly HashSet<string> matchedShown = new HashSet<string>();
         Border suggestBar;
         System.Windows.Threading.DispatcherTimer inputTimer;
+        TextBox boundInput;
+        Button boundRulesBtn;
 
         public RulesPane(Shell shell, TodoPane pane)
         {
@@ -54,6 +56,16 @@ namespace WallpaperMemo
                 Margin = new Thickness(0, 0, 0, 6),
                 Visibility = Visibility.Collapsed,
             };
+            Rebind();
+        }
+
+        // RebuildUi swaps TodoInput/BtnRules for fresh controls — constructor-time bindings
+        // would die silently (same family as the TodoPane KeyDown bug). Re-hook + re-insert.
+        public void Rebind()
+        {
+            if (boundInput == shell.TodoInput && boundRulesBtn == shell.BtnRules) return;
+            boundInput = shell.TodoInput;
+            boundRulesBtn = shell.BtnRules;
             // insert suggestion bar right below the todo input
             var parent = LogicalTreeHelper.GetParent(shell.TodoInput) as StackPanel;
             if (parent != null)
@@ -61,7 +73,6 @@ namespace WallpaperMemo
                 int idx = parent.Children.IndexOf(shell.TodoInput);
                 parent.Children.Insert(idx + 1, suggestBar);
             }
-
             shell.TodoInput.TextChanged += (s, e) =>
             {
                 if (inputTimer != null) inputTimer.Stop();
@@ -69,7 +80,6 @@ namespace WallpaperMemo
                 inputTimer.Tick += (s2, e2) => { inputTimer.Stop(); ScanSuggestions(); };
                 inputTimer.Start();
             };
-
             shell.BtnRules.Click += (s, e) => OpenManager();
         }
 
@@ -143,7 +153,7 @@ namespace WallpaperMemo
         Button btnRuleAdd;
         string editingRuleId;
 
-        void OpenManager()
+        public void OpenManager()
         {
             rules = LoadRules();
             editingRuleId = null;

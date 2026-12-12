@@ -25,6 +25,7 @@ namespace WallpaperMemo
         public TextBlock ToastText;
         public TodoPane Pane;
         public WallpaperMode Wall;
+        public RulesPane Rules;
         System.Windows.Threading.DispatcherTimer toastTimer;
 
         // rebuild the whole visual tree with the current skin (wallpaper <-> normal)
@@ -67,6 +68,7 @@ public void RebuildUi()
             catch { }
             BuildUi();
             if (Pane != null) Pane.RebindInputs();   // re-attach input handlers to the new controls
+            if (Rules != null) Rules.Rebind();       // same family: re-hook TodoInput/BtnRules + suggest bar
             Pane.Reload(true);   // force: fresh empty panes must be refilled even if data unchanged (P8)
         }
 
@@ -153,7 +155,7 @@ public void RebuildUi()
 
             Pane = new TodoPane(this);
             RemindEditor.Init(this, Pane);
-            new RulesPane(this, Pane);
+            Rules = new RulesPane(this, Pane);
             new ReminderScanner(this, Pane);   // starts its own 15s DispatcherTimer
             Wall = new WallpaperMode(this);
             var tray = new TrayService(this);
@@ -308,6 +310,9 @@ public void RebuildUi()
             gearBtn.Click += (s, e) =>
             {
                 var cm = new ContextMenu();
+                var miRules = new MenuItem { Header = "提醒规则" };
+                miRules.Click += (s2, e2) => { try { Rules.OpenManager(); } catch { } };
+                cm.Items.Add(miRules);
                 var miSet = new MenuItem { Header = "设置" };
                 miSet.Click += (s2, e2) => { try { SettingsWindow.Open(this); } catch { } };
                 cm.Items.Add(miSet);

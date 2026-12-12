@@ -43,17 +43,8 @@ namespace WallpaperMemo
                     Math.Max(300, st.remindRegion[2]), Math.Max(240, st.remindRegion[3]));
             }
             var wa = SystemParameters.WorkArea;
-            // default: right under the memo window (user asked for it near the memo, not screen corner)
-            try
-            {
-                double x = shell.Left + shell.ActualWidth - 340 - 16;
-                double y = shell.Top + shell.ActualHeight + 24;
-                if (x + 340 > wa.Right) x = wa.Right - 340 - 16;
-                if (x < wa.Left) x = wa.Left + 16;
-                if (y + 260 <= wa.Bottom) return new Rect(x, y, 340, 260);
-            }
-            catch { }
-            // fallback: screen bottom-right corner
+            // default: pinned to the screen bottom-right corner (user: 提醒没有贴住右下角 →
+            // the memo-window-anchored default was wrong; the card sits bottom-right, 16px in)
             return new Rect(wa.Right - 340 - 16, wa.Bottom - 260 - 16, 340, 260);
         }
 

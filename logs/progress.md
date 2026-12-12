@@ -70,3 +70,6 @@
 - 12-12 17:30 修复 ✅ ①贴壁纸模式标题栏加唯一控件「齿轮」按钮（15px，悬停有提示）→ 弹菜单：设置/测试提醒/切回普通窗口/收起（托盘图标仍在）；普通模式该按钮隐藏（island 已有全套）。②抓手挂手动拖拽缩放（MouseLeftButtonDown 捕获→MouseMove 算 DPI 换算增量改 Width/Height→抬起写 winRect），不再依赖 WindowChrome，普通/贴壁纸两模式通用；gripGrid 打 Tag="interactive" 防穿透判定吞点击（Wallpaper.cs:142 只认 Control/interactive）。③CS0103 PlacementMode 补 Primitives 命名空间（编译失败曾又跑了一次旧 exe，重编后重渲染）。
 - 12-12 17:33 验证 ✅ uirender --skin wp-dark：齿轮出现在标题栏右上、无最小化/关闭、3 条待办正常（logs/verify_gear_wallpaper.png）。拖拽缩放逻辑层验证靠代码审查+编译（UU远程注入测试不可靠，实际手感等用户屏幕验收）。
 - 12-12 17:35 应用已重启（PID 10480，含齿轮+拖拽缩放）。commit 待做。
+- 12-12 17:45 用户反馈：①规则不见了 ②提醒没贴住右下角。
+- 12-12 17:50 修复 ✅ ①规则入口：齿轮菜单补「提醒规则」（RulesPane.OpenManager 改 public + Shell.Rules 字段）；连带修同类坑——RulesPane 构造期绑定的 TodoInput.TextChanged/BtnRules.Click 在 RebuildUi 后全丢、suggestBar 插在已丢弃的旧树上 → 加 Rebind()（boundInput/boundRulesBtn 防重挂），Shell.RebuildUi 调用。②提醒卡定位：RegionOrDefault 默认从「贴主窗正下方」改为「屏幕右下角内缩 16px」（用户原话要求贴右下角；remindRegion 自定义仍优先，当前为 null）。
+- 12-12 17:52 BUILD OK，应用重启（PID 4980）。规则面板实际弹出位置（屏幕右下）等用户实测。
