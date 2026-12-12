@@ -93,3 +93,7 @@
   跳过实点：导出/导入（FolderBrowserDialog模态会卡自动化，代码审计已覆盖）、托盘菜单（Win11托盘图标UIA不可达，用户右键路径不受影响）。托盘唤醒实测用重启兜底（数据无损）。
 - 12-12 19:20 【新发现】设置窗打开时字体滑条显示 1 而非当前 uiScale 1.3（初始化未读 uiScale）——待核实 Tray.cs，记入待修。
 - 12-12 19:20 应用重启 PID 12680，用户数据 8 条完好，settings 还原（normal/1.3/opacity1）。
+- 12-12 19:40 用户令「全部检测一下，清理垃圾代码」→ project-wrapup 四步：
+- 12-12 19:45 【审计】wrapup_audit.py：[1] 1 项=backup/2026-12-10（人工否决：应用自身 3 天滚动备份机制产物，今日自动滚掉，非垃圾）；[2b][3][4][5] 全 0；[7] 活跃项目不打完结标记 ✓。
+- 12-12 19:50 【死代码审计 41 方法定义交叉比对 → 4 候选 → 人工逐判 3 真死】：①Wallpaper.cs ApplyWallpaperTheme+GetWallpaperPath+Kmeans+RgbToHsl+Hsl2Rgb（~130 行，注释自述「不再绘制面板」，功能被 IsWallpaperBright 取代；Electron 原版 renderer.js kmeansMainColor 仍在仓库可重移植）②Rules.cs TextBoxHelper 附加属性（注册从未调用，真 placeholder 由 Shell.StyleInput 实现）③PetStage.cs SampleLuminance（IsWallpaperBright 走注册表+BitmapFrame 采样，不经过它）。ShowExisting 零实现有调用方（Phase 7 单例唤醒 TODO）保留。共删 ~170 行，git 历史可回滚。
+- 12-12 19:55 BUILD OK + uirender 回归通过 + 应用重启（PID 见 tasklist）。data/ 打 _PROD、wpf/ 打 _REF。

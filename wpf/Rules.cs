@@ -366,13 +366,4 @@ namespace WallpaperMemo
             win.Show();
         }
     }
-
-    // minimal attached-property placeholder so ruleTitle keeps a hint API without extra deps
-    public static class TextBoxHelper
-    {
-        public static readonly DependencyProperty PlaceholderProperty =
-            DependencyProperty.RegisterAttached("Placeholder", typeof(string), typeof(TextBoxHelper), new PropertyMetadata(""));
-        public static void SetPlaceholder(DependencyObject o, string v) { o.SetValue(PlaceholderProperty, v); }
-        public static string GetPlaceholder(DependencyObject o) { return (string)o.GetValue(PlaceholderProperty); }
-    }
 }

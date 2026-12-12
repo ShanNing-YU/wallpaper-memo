@@ -48,36 +48,6 @@ namespace WallpaperMemo
             return new Rect(wa.Right - 340 - 16, wa.Bottom - 260 - 16, 340, 260);
         }
 
-        // average luminance of the actual screen pixels in the region (0..1)
-        public static double SampleLuminance(Rect r)
-        {
-            try
-            {
-                using (var bmp = new Drawing.Bitmap((int)r.Width, (int)r.Height))
-                using (var g = Drawing.Graphics.FromImage(bmp))
-                {
-                    g.CopyFromScreen((int)r.X, (int)r.Y, 0, 0, bmp.Size);
-                    long lum = 0; int n = 0;
-                    int step = Math.Max(1, bmp.Width * bmp.Height / 4000);
-                    var data = bmp.LockBits(new Drawing.Rectangle(0, 0, bmp.Width, bmp.Height),
-                        Drawing.Imaging.ImageLockMode.ReadOnly,
-                        Drawing.Imaging.PixelFormat.Format32bppArgb);
-                    unsafe
-                    {
-                        byte* basePtr = (byte*)data.Scan0;
-                        for (int i = 0; i < bmp.Width * bmp.Height; i += step)
-                        {
-                            byte* p = basePtr + i * 4;   // BGRA
-                            lum += (p[0] * 299 + p[1] * 587 + p[2] * 114) / 1000;
-                            n++;
-                        }
-                    }
-                    bmp.UnlockBits(data);
-                    return n > 0 ? lum / (double)n / 255.0 : 0.3;
-                }
-            }
-            catch { return 0.3; }
-        }
     }
 
     public class StageWindow : Window
