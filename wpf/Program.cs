@@ -14,6 +14,20 @@ namespace WallpaperMemo
         [STAThread]
         public static void Main(string[] args)
         {
+            // --nl "<text>" / --nlfile "<utf8-path>": real-input hook — run the product's
+            // NaturalTime.Parse and log title/remindAt (winexe has no stdout; --nlfile avoids
+            // console codepage mangling of Chinese args when launched from WSL)
+            if (args != null && args.Length > 1 && (args[0] == "--nl" || args[0] == "--nlfile"))
+            {
+                string text = args[0] == "--nl" ? args[1] : System.IO.File.ReadAllText(args[1]).Trim();
+                var t = NaturalTime.Parse(text);
+                string line = (t == null || t.remindAt == null)
+                    ? "NO-TIME title=" + (t != null ? t.title : text)
+                    : "PARSED title=" + t.title + " remindAt=" + t.remindAt.Value + " local=" + new DateTime(1970, 1, 1, 8, 0, 0).AddMilliseconds(t.remindAt.Value).ToString("yyyy-MM-dd HH:mm");
+                System.IO.File.WriteAllText(
+                    System.IO.Path.Combine(Shell.DataLogDir(), "nl-test.log"), line);
+                return;
+            }
             // --animrender: render the delivery-animation end state off-screen to a PNG
             // (no screen dependency - verification while a fullscreen app owns the display)
             if (args != null && args.Length > 0 && args[0] == "--animrender")
