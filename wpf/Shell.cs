@@ -19,7 +19,7 @@ namespace WallpaperMemo
         public TextBlock DoneHead;
         public Button WeekBar;
         public Button BtnTrash;
-        public Button BtnMode, BtnRules, BtnSettings;
+        public Button BtnMode, BtnRules, BtnSettings, BtnTest;
         public Border Root;
         public Border ToastHost;
         public TextBlock ToastText;
@@ -27,20 +27,129 @@ namespace WallpaperMemo
         public WallpaperMode Wall;
         System.Windows.Threading.DispatcherTimer toastTimer;
 
+        // rebuild the whole visual tree with the current skin (wallpaper <-> normal)
+                System.Windows.Threading.DispatcherTimer scaleT;
+        public void ApplyUiScale(double v)
+        {
+            Ui.V = Math.Max(0.85, Math.Min(1.3, v));
+            // debounce: the slider fires dozens of ValueChanged during a drag; rebuild once it settles
+            if (scaleT == null)
+            {
+                scaleT = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
+                scaleT.Tick += (s3, e3) =>
+                {
+                    scaleT.Stop();
+                    try
+                    {
+                        var st = Store.Read<Settings>("settings.json", new Settings());
+                        st.uiScale = Ui.V;
+                        Store.Write("settings.json", st);
+                    }
+                    catch { }
+                    RebuildUi();
+                    Toast("字体大小 " + Math.Round(Ui.V * 100) + "%");
+                };
+            }
+            scaleT.Stop();
+            scaleT.Start();
+        }
+
+public void RebuildUi()
+        {
+            // keep window position/size; drop all children and rebuild
+            Content = null;
+            Root = null;
+            try
+            {
+                var st0 = Store.Read<Settings>("settings.json", new Settings());
+                Ui.V = st0 != null && st0.uiScale > 0 ? st0.uiScale : 1;
+            }
+            catch { }
+            BuildUi();
+            if (Pane != null) Pane.RebindInputs();   // re-attach input handlers to the new controls
+            Pane.Reload();
+        }
+
         public Shell()
         {
+            SetValue(System.Windows.Media.TextOptions.TextFormattingModeProperty, TextFormattingMode.Display);
+            SetValue(System.Windows.Media.TextOptions.TextRenderingModeProperty, TextRenderingMode.ClearType);
             Title = "桌面备忘录";
             Width = 400; Height = 580;   // panel 380x560 + 10px shadow margin on each side
             MinWidth = 320; MinHeight = 400;
             WindowStyle = WindowStyle.None;
             AllowsTransparency = true;
             Background = Brushes.Transparent;
-            Left = SystemParameters.WorkArea.Width - 430;
-            Top = SystemParameters.WorkArea.Height - 640;
+            ResizeMode = ResizeMode.CanResize;
+            // borderless + resizable: 6px invisible resize band around the window
+            var chrome = new System.Windows.Shell.WindowChrome
+            {
+                ResizeBorderThickness = new Thickness(10),
+                CaptionHeight = 0,          // keep DragMove handling ours
+                GlassFrameThickness = new Thickness(0),
+                CornerRadius = new CornerRadius(0),
+                UseAeroCaptionButtons = false,
+            };
+            System.Windows.Shell.WindowChrome.SetWindowChrome(this, chrome);
+            // restore remembered normal-mode window rect (user resizable now, so remember it)
+            var stR = Store.Read<Settings>("settings.json", new Settings());
+            bool restored = false;
+            if (stR != null && stR.winRect != null && stR.winRect.Length == 4)
+            {
+                double wx = stR.winRect[0], wy = stR.winRect[1], ww = stR.winRect[2], wh = stR.winRect[3];
+                if (ww >= 320 && wh >= 400 && wx > -400 && wy > -400)
+                {
+                    Left = wx; Top = wy; Width = ww; Height = wh;
+                    restored = true;
+                }
+            }
+            if (!restored)
+            {
+                Left = SystemParameters.WorkArea.Width - 430;
+                Top = SystemParameters.WorkArea.Height - 640;
+            }
             BuildUi();
             // drag by any non-interactive area of the title bar
-            MouseLeftButtonDown += (s, e) => { if (e.ButtonState == MouseButtonState.Pressed) try { DragMove(); } catch { } };
+            MouseLeftButtonDown += (s, e) => { if (e.ButtonState == MouseButtonState.Pressed && Wall.Mode != "wallpaper") try { DragMove(); } catch { } };  // pinned = not draggable
             Deactivated += (s, e) => { };
+
+            // remember window rect on move/resize (throttled), and on close
+            System.Windows.Threading.DispatcherTimer saveT = null;
+            Action scheduleSave = () =>
+            {
+                if (saveT == null)
+                {
+                    saveT = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(800) };
+                    saveT.Tick += (s3, e3) =>
+                    {
+                        saveT.Stop();
+                        try
+                        {
+                            var st = Store.Read<Settings>("settings.json", new Settings());
+                            st.winRect = new double[] { Left, Top, ActualWidth, ActualHeight };
+                            Store.Write("settings.json", st);
+                        }
+                        catch { }
+                    };
+                }
+                saveT.Stop();
+                saveT.Start();
+            };
+            LocationChanged += (s2, e2) => { if (Wall.Mode != "wallpaper" && WindowState == WindowState.Normal) scheduleSave(); };
+            SizeChanged += (s2, e2) => { if (Wall.Mode != "wallpaper" && WindowState == WindowState.Normal) scheduleSave(); };
+            Closing += (s2, e2) =>
+            {
+                if (Wall.Mode != "wallpaper" && WindowState == WindowState.Normal)
+                {
+                    try
+                    {
+                        var st = Store.Read<Settings>("settings.json", new Settings());
+                        st.winRect = new double[] { Left, Top, ActualWidth, ActualHeight };
+                        Store.Write("settings.json", st);
+                    }
+                    catch { }
+                }
+            };
 
             Pane = new TodoPane(this);
             RemindEditor.Init(this, Pane);
@@ -51,7 +160,6 @@ namespace WallpaperMemo
             Store.DailyBackup();
             Pane.Reload();
             Loaded += (s, e) => { TodoInput.Focus(); };
-            BtnSettings.Click += (s, e) => SettingsWindow.Open(this);
             if (Store.Recovery.Count > 0)
                 Toast("检测到数据文件异常，已自动从备份恢复", 6000);
             toastTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(2600) };
@@ -98,17 +206,18 @@ namespace WallpaperMemo
             Root = new Border
             {
                 CornerRadius = new CornerRadius(14),
-                Background = Theme.BgBrush,
-                BorderBrush = Theme.LineMedBrush,
-                BorderThickness = new Thickness(1),
+                Background = Skin.PanelBg,
+                BorderBrush = Skin.PanelBorder,
+                BorderThickness = Skin.ShowChrome ? new Thickness(1) : new Thickness(0),
             };
             // window drop shadow (CSS: box-shadow 0 8px 40px rgba(0,0,0,.45)):
             // outer transparent shell reserves room around the panel for the shadow to render
-            Root.Effect = new DropShadowEffect
-            {
-                BlurRadius = 26, ShadowDepth = 5, Direction = 270,
-                Opacity = 0.5, Color = Colors.Black,
-            };
+            if (Skin.PanelShadow)
+                Root.Effect = new DropShadowEffect
+                {
+                    BlurRadius = 26, ShadowDepth = 5, Direction = 270,
+                    Opacity = 0.5, Color = Colors.Black,
+                };
             var outer = new Grid { Margin = new Thickness(10) };
             outer.Children.Add(Root);
             Content = outer;
@@ -127,9 +236,9 @@ namespace WallpaperMemo
             // ---- title bar (CSS: bg2 + 1px bottom divider) ----
             var tbWrap = new Border
             {
-                Background = Theme.Bg2Brush,
-                BorderThickness = new Thickness(0, 0, 0, 1),
-                BorderBrush = Theme.LineSoftBrush,
+                Background = Skin.TitleBg,
+                BorderThickness = Skin.ShowChrome ? new Thickness(0, 0, 0, 1) : new Thickness(0),
+                BorderBrush = Skin.TitleDivider,
                 CornerRadius = new CornerRadius(14, 14, 0, 0),
             };
             var tb = new Grid { Margin = new Thickness(14, 0, 8, 0) };
@@ -140,19 +249,45 @@ namespace WallpaperMemo
             var tbLeft = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             tbLeft.Children.Add(new TextBlock
             {
-                Text = "📋 桌面备忘录",
+                Text = "桌面备忘录",
                 Foreground = Theme.FgBrush,
-                FontSize = 13,
+                FontSize = Ui.S(12.5),
                 FontWeight = FontWeights.SemiBold,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(0, 0, 10, 0),
             });
-            BtnMode = PillBtn("📌", "贴壁纸模式（点切换）");
-            BtnRules = PillBtn("⚡", "提醒规则");
-            BtnSettings = PillBtn("⚙", "设置");
-            tbLeft.Children.Add(BtnMode);
-            tbLeft.Children.Add(BtnRules);
-            tbLeft.Children.Add(BtnSettings);
+            // 功能岛: three vector-icon buttons inside one rounded container (CSS pill cluster)
+            var island = new Border
+            {
+                CornerRadius = new CornerRadius(9),
+                Background = new SolidColorBrush(Color.FromArgb(26, 255, 255, 255)),
+                Padding = new Thickness(3, 2, 3, 2),
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            var islandRow = new StackPanel { Orientation = Orientation.Horizontal };
+            BtnMode = IconBtn(Icons.Make("pin", Theme.FgDim), "贴壁纸模式（点切换）");
+            BtnMode.Click += (s, e) => { if (Wall != null) Wall.Toggle(); };   // inside BuildUi: survives skin rebuilds
+            BtnRules = IconBtn(Icons.Make("bolt", Theme.FgDim), "提醒规则");
+            BtnSettings = IconBtn(Icons.Make("gear", Theme.FgDim), "设置");
+            BtnTest = IconBtn(Icons.Make("bell", Theme.FgDim), "测试提醒（当场看猫爪送信）");
+            // bindings INSIDE BuildUi: RebuildUi recreates buttons, constructor-time
+            // handlers would be lost after every skin switch (same bug as BtnMode)
+            BtnSettings.Click += (s2, e2) => SettingsWindow.Open(this);
+            BtnTest.Click += (s2, e2) =>
+            {
+                try { PetStage.Show(this, "测试提醒", "这是一次测试，做完记得勾掉"); }
+                catch (Exception err)
+                {
+                    try { System.IO.File.WriteAllText(System.IO.Path.Combine(Shell.DataLogDir(), "pet-error.log"), DateTime.Now + "\r\n" + err); } catch { }
+                    Toast("演出失败：" + err.Message, 5000);
+                }
+            };
+            islandRow.Children.Add(BtnMode);
+            islandRow.Children.Add(BtnRules);
+            islandRow.Children.Add(BtnSettings);
+            islandRow.Children.Add(BtnTest);
+            island.Child = islandRow;
+            tbLeft.Children.Add(island);
             Grid.SetColumn(tbLeft, 0);
             tb.Children.Add(tbLeft);
 
@@ -182,11 +317,11 @@ namespace WallpaperMemo
             SearchBox = new TextBox
             {
                 Style = null,
-                FontSize = 12,
+                FontSize = Ui.S(12),
                 Foreground = Theme.FgBrush,
                 CaretBrush = Theme.FgBrush,
-                Background = new SolidColorBrush(Color.FromArgb(38, 0, 0, 0)),   // rgba(0,0,0,.15)
-                BorderBrush = Theme.LineMedBrush,
+                Background = Skin.InputFill,
+                BorderBrush = Skin.InputLine,
                 BorderThickness = new Thickness(1),
                 Padding = new Thickness(9, 7, 9, 7),
                 Margin = new Thickness(0, 8, 0, 6),
@@ -197,11 +332,11 @@ namespace WallpaperMemo
 
             TodoInput = new TextBox
             {
-                FontSize = 13,
+                FontSize = Ui.S(13),
                 Foreground = Theme.FgBrush,
                 CaretBrush = Theme.FgBrush,
-                Background = new SolidColorBrush(Color.FromArgb(38, 0, 0, 0)),
-                BorderBrush = Theme.LineMedBrush,
+                Background = Skin.InputFill,
+                BorderBrush = Skin.InputLine,
                 BorderThickness = new Thickness(1),
                 Padding = new Thickness(9, 8, 9, 8),
                 Margin = new Thickness(0, 0, 0, 6),
@@ -209,18 +344,15 @@ namespace WallpaperMemo
             };
             StyleInput(TodoInput, "输入待办，回车添加（试：明天 15:00 交周报）");
             side.Children.Add(TodoInput);
+            // wallpaper mode = todo-only: stat/recycle bars hide (menu/tip in Skin block below)
 
-            WeekBar = PillBtn("📊", "点开看本周小结");
+            WeekBar = InfoBar(Icons.Make("chart", Theme.Accent), "本周统计", "点开看本周小结");
             WeekBar.HorizontalAlignment = HorizontalAlignment.Stretch;
-            WeekBar.HorizontalContentAlignment = HorizontalAlignment.Left;
-            WeekBar.Margin = new Thickness(0, 0, 0, 6);
             WeekBar.Click += (s, e) => WeekStats.Open(this, Store.Read<List<Todo>>("todos.json", new List<Todo>()));
             side.Children.Add(WeekBar);
 
-            BtnTrash = PillBtn("🗑 回收站", "30 天内可找回");
+            BtnTrash = InfoBar(Icons.Make("trash", Theme.FgDim), "回收站", "30 天内可找回");
             BtnTrash.HorizontalAlignment = HorizontalAlignment.Stretch;
-            BtnTrash.HorizontalContentAlignment = HorizontalAlignment.Left;
-            BtnTrash.Margin = new Thickness(0, 0, 0, 6);
             BtnTrash.Click += (s, e) => Trash.Open(this, Pane);
             side.Children.Add(BtnTrash);
 
@@ -236,7 +368,7 @@ namespace WallpaperMemo
             {
                 Text = "已完成 (0) ▸",
                 Foreground = Theme.FgDimBrush,
-                FontSize = 11,
+                FontSize = Ui.S(11),
                 Margin = new Thickness(4, 8, 0, 4),
             };
             listHost.Children.Add(TodoListPane);
@@ -244,6 +376,43 @@ namespace WallpaperMemo
             listHost.Children.Add(DoneListPane);
             scroll.Content = listHost;
             side.Children.Add(scroll);
+
+            // ---- wallpaper mode = todo-only: hide everything that is not todo-related ----
+            // (title text, function island, weekly stats, recycle entry; switch back via tray menu)
+            if (Skin.IsWallpaper)
+            {
+                tbLeft.Visibility = Visibility.Collapsed;
+                island.Visibility = Visibility.Collapsed;
+                WeekBar.Visibility = Visibility.Collapsed;
+                BtnTrash.Visibility = Visibility.Collapsed;
+                // reclaim the title bar row so the list starts at the very top
+                grid.RowDefinitions[0].Height = new GridLength(30);
+            }
+
+            // ---- visible resize grip at the bottom-right corner ----
+            var gripGrid = new Grid
+            {
+                Width = 16, Height = 16,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Bottom,
+                Cursor = Cursors.SizeNWSE,
+                IsHitTestVisible = true,
+                Background = Brushes.Transparent,
+            };
+            for (int gi = 0; gi < 3; gi++)
+            {
+                var dotRow = new Border
+                {
+                    Height = 1.5,
+                    Margin = new Thickness(2, 0, 2, 2 + gi * 4),
+                    VerticalAlignment = VerticalAlignment.Bottom,
+                    CornerRadius = new CornerRadius(1),
+                    Background = new SolidColorBrush(Color.FromArgb(150, 235, 240, 248)),
+                    IsHitTestVisible = false,
+                };
+                gripGrid.Children.Add(dotRow);
+            }
+            outer.Children.Add(gripGrid);
         }
 
         // bottom overlay toast (created before the main grid so it can overlay it)
@@ -252,14 +421,14 @@ namespace WallpaperMemo
             ToastText = new TextBlock
             {
                 Foreground = Theme.FgBrush,
-                FontSize = 11.5,
+                FontSize = Ui.S(11.5),
                 TextWrapping = TextWrapping.Wrap,
                 MaxWidth = 320,
             };
             ToastHost = new Border
             {
                 CornerRadius = new CornerRadius(10),
-                Background = new SolidColorBrush(Color.FromArgb(235, 20, 26, 36)),   // CSS #toast
+                Background = Skin.IsWallpaper ? (Brush)new SolidColorBrush(Color.FromArgb(200, 20, 26, 36)) : (Brush)new SolidColorBrush(Color.FromArgb(235, 20, 26, 36)),   // CSS #toast
                 BorderBrush = new SolidColorBrush(Color.FromArgb(90, 127, 184, 255)),
                 BorderThickness = new Thickness(1),
                 Padding = new Thickness(14, 9, 14, 9),
@@ -313,29 +482,66 @@ namespace WallpaperMemo
             box.Template = tpl;
         }
 
-        // small pill button used in the title bar / side actions
-        Button PillBtn(string text, string tip)
+        // icon button (vector glyph, hover brightens) - used in the title bar island
+        Button IconBtn(FrameworkElement glyph, string tip)
         {
             var b = new Button
             {
-                Content = new TextBlock { Text = text, Foreground = Theme.FgBrush, FontSize = 11.5 },
-                Background = Theme.CardBrush,
-                Foreground = Theme.FgBrush,
+                Content = glyph,
+                Background = Brushes.Transparent,
                 BorderThickness = new Thickness(0),
-                Padding = new Thickness(8, 4, 8, 4),
-                Margin = new Thickness(0, 0, 6, 0),
+                Padding = new Thickness(4, 3, 4, 3),
+                Margin = new Thickness(1, 0, 1, 0),
                 Cursor = Cursors.Hand,
                 ToolTip = tip,
-                VerticalContentAlignment = VerticalAlignment.Center,
             };
             var tpl = new ControlTemplate(typeof(Button));
             var border = new FrameworkElementFactory(typeof(Border));
             border.Name = "bd";
-            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(9));
+            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(7));
             border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
             border.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Button.PaddingProperty));
             var content = new FrameworkElementFactory(typeof(ContentPresenter));
             content.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+            content.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            border.AppendChild(content);
+            tpl.VisualTree = border;
+            var trig = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+            trig.Setters.Add(new Setter(Border.BackgroundProperty, Theme.CardHotBrush, "bd"));
+            tpl.Triggers.Add(trig);
+            b.Template = tpl;
+            return b;
+        }
+
+        // full-width subtle info bar (week stats / trash row) - light tint, no border
+        Button InfoBar(FrameworkElement glyph, string text, string tip)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            row.Children.Add(glyph);
+            var tb = new TextBlock
+            {
+                Text = text, Foreground = Theme.FgBrush, FontSize = Ui.S(11.5),
+                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0),
+            };
+            row.Children.Add(tb);
+            var b = new Button
+            {
+                Content = row,
+                Background = new SolidColorBrush(Color.FromArgb(20, 255, 255, 255)),
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(10, 5, 10, 5),
+                Margin = new Thickness(0, 0, 0, 6),
+                Cursor = Cursors.Hand,
+                ToolTip = tip,
+                HorizontalContentAlignment = HorizontalAlignment.Left,
+            };
+            var tpl = new ControlTemplate(typeof(Button));
+            var border = new FrameworkElementFactory(typeof(Border));
+            border.Name = "bd";
+            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
+            border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
+            border.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Button.PaddingProperty));
+            var content = new FrameworkElementFactory(typeof(ContentPresenter));
             border.AppendChild(content);
             tpl.VisualTree = border;
             var trig = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
@@ -350,7 +556,7 @@ namespace WallpaperMemo
         {
             var b = new Button
             {
-                Content = new TextBlock { Text = text, Foreground = Theme.FgBrush, FontSize = 12 },
+                Content = new TextBlock { Text = text, Foreground = Theme.FgBrush, FontSize = Ui.S(12) },
                 Background = Brushes.Transparent,
                 BorderThickness = new Thickness(0),
                 Width = 28, Height = 26,

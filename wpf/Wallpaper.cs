@@ -39,7 +39,8 @@ namespace WallpaperMemo
         public WallpaperMode(Shell shell)
         {
             this.shell = shell;
-            shell.BtnMode.Click += (s, e) => Toggle();
+            // NOTE: BtnMode.Click is bound by Shell AFTER construction (RebuildUi recreates
+            // the button, so a constructor-time binding would be lost on skin switch)
             shell.SourceInitialized += (s, e) =>
             {
                 hwnd = new WindowInteropHelper(shell).Handle;
@@ -89,25 +90,25 @@ namespace WallpaperMemo
             Store.Write("settings.json", st);
 
             bool wp = m == "wallpaper";
+            shell.Opacity = 1;
             if (wp)
             {
                 shell.Topmost = false;
-                shell.Opacity = 0.92;   // let the wallpaper breathe through
-                shell.Toast("已贴上壁纸：配色自动适配（Alt+N 切换极简）");
+                // full-blend skin (pet.html/README "贴桌面完全融合"): no frame, no shadow,
+                // no panel tint - controls float on the wallpaper with faint fills
+                Skin.Current = WallpaperMode.IsWallpaperBright() ? "wp-light" : "wp-dark";
+                shell.Toast("已贴上壁纸：完全融入（Alt+N 切换极简）");
             }
             else
             {
-                shell.Opacity = 1;
+                Skin.Current = "normal";
                 SetClickThrough(false);
                 shell.Toast("已切回普通窗口");
             }
-            ApplyWallpaperTheme();
-            shell.BtnMode.Content = new TextBlock
-            {
-                Text = wp ? "🪟 普通窗口" : "📌 贴壁纸",
-                Foreground = Theme.FgBrush,
-                FontSize = 11.5,
-            };
+            shell.RebuildUi();       // rebuild the tree with the new skin
+            shell.BtnMode.Content = Icons.Make(wp ? "gear" : "pin",
+                wp ? (Skin.Current == "wp-light" ? Color.FromRgb(30, 27, 24) : Color.FromRgb(255, 255, 255))
+                   : Theme.FgDim);
         }
 
         // Alt+N: toggle mini mode (hide search/week/trash, keep input + list)
@@ -229,12 +230,14 @@ namespace WallpaperMemo
                 double newL = l < 0.5 ? Math.Min(0.22, l + 0.12) : 0.16;
                 double newS = Math.Max(0.12, Math.Min(0.45, hsl[1] * 0.75));
                 bool isWpMode = mode == "wallpaper";
-                double alpha = isWpMode ? 0.22 : 0.52 + (1 - newL) * 0.18;
+                // wallpaper mode: CSS --bg rgba(30,34,44,.92)-style tint over the wallpaper
+                // (tint 92% opaque, controls 100%); normal mode: darker blended panel
+                double alpha = isWpMode ? 0.90 : 0.52 + (1 - newL) * 0.18;
                 var rgb = Hsl2Rgb(hsl[0], newS, newL);
 
-                shell.Root.Background = new SolidColorBrush(Color.FromArgb(
-                    (byte)Math.Round(alpha * 255),
-                    (byte)rgb[0], (byte)rgb[1], (byte)rgb[2]));
+                // (no longer paints the panel: full-blend skin has no tint layer; k-means
+                //  result kept for future palette needs - see Skin.cs / pet.html parity)
+                var ignored1 = alpha; var ignored2 = rgb;
             }
             catch (Exception err) { Console.Error.WriteLine("[wallpaper-theme] " + err.Message); }
         }

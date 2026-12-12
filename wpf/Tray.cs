@@ -35,6 +35,10 @@ namespace WallpaperMemo
 
             var menu = new WF.ContextMenuStrip();
             menu.Items.Add("打开备忘录", null, (s, e) => ShowMain());
+            menu.Items.Add("切换 贴壁纸/普通 模式", null, (s, e) =>
+            {
+                try { shell.Wall.Toggle(); } catch (Exception err) { System.Windows.MessageBox.Show(err.Message); }
+            });
             var petItem = new WF.ToolStripMenuItem("平时也显示猫爪（未实现，Phase 8）");
             petItem.Enabled = false;
             menu.Items.Add(petItem);
@@ -102,12 +106,29 @@ namespace WallpaperMemo
                 Title = "设置",
                 SizeToContent = SizeToContent.Height,
                 Width = 400,
-                WindowStartupLocation = WindowStartupLocation.CenterScreen,
+                WindowStartupLocation = WindowStartupLocation.Manual,
                 Background = Theme.Bg2Brush,
                 ResizeMode = ResizeMode.NoResize,
                 WindowStyle = WindowStyle.ToolWindow,
             };
-            var root = new StackPanel { Margin = new Thickness(16) };
+
+            // open right beside the memo window (not screen center), flip inside if out of bounds
+            win.Loaded += (s2, e2) =>
+            {
+                try
+                {
+                    var wa = SystemParameters.WorkArea;
+                    double x = shell.Left + shell.ActualWidth + 8;
+                    if (x + win.ActualWidth > wa.Right) x = shell.Left - win.ActualWidth - 8;
+                    if (x < wa.Left) x = wa.Left + 8;
+                    double y = shell.Top;
+                    if (y + win.ActualHeight > wa.Bottom) y = wa.Bottom - win.ActualHeight - 8;
+                    win.Left = x; win.Top = y;
+                }
+                catch { }
+            };
+
+            WinGate.Register("settings", win);            var root = new StackPanel { Margin = new Thickness(16) };
 
             // --- autostart ---
             var row1 = new DockPanel { Margin = new Thickness(0, 0, 0, 14), LastChildFill = false };
@@ -163,6 +184,34 @@ namespace WallpaperMemo
             row2.Children.Add(slider);
             row2.Children.Add(t2);
             root.Children.Add(row2);
+
+            // --- font size ---
+            var rowFont = new DockPanel { Margin = new Thickness(0, 0, 0, 14), LastChildFill = false };
+            var tFont = new StackPanel();
+            tFont.Children.Add(new TextBlock { Text = "字体大小", Foreground = Theme.FgBrush, FontSize = 13 });
+            tFont.Children.Add(new TextBlock { Text = "待办列表文字缩放", Foreground = Theme.FgDimBrush, FontSize = 11, Margin = new Thickness(0, 2, 0, 0) });
+            var fontSlider = new Slider
+            {
+                Minimum = 0.85, Maximum = 1.3, Value = Ui.V,
+                Width = 120, VerticalAlignment = VerticalAlignment.Center,
+            };
+            fontSlider.ValueChanged += (s, e) => { shell.ApplyUiScale(fontSlider.Value); };
+            DockPanel.SetDock(fontSlider, Dock.Right);
+            rowFont.Children.Add(fontSlider);
+            rowFont.Children.Add(tFont);
+            root.Children.Add(rowFont);
+
+            // --- remind region picker (pet:pick-region parity) ---
+            var rowPick = new DockPanel { Margin = new Thickness(0, 0, 0, 14), LastChildFill = false };
+            var tPick = new StackPanel();
+            tPick.Children.Add(new TextBlock { Text = "提醒演出位置", Foreground = Theme.FgBrush, FontSize = 13 });
+            tPick.Children.Add(new TextBlock { Text = "默认右下角；框选后当场试演一次", Foreground = Theme.FgDimBrush, FontSize = 11, Margin = new Thickness(0, 2, 0, 0) });
+            var pick = new Button { Content = "框选…", Padding = new Thickness(10, 2, 10, 2) };
+            pick.Click += (s2, e2) => { try { win.Close(); } catch { } RegionPicker.Open(shell); };
+            DockPanel.SetDock(pick, Dock.Right);
+            rowPick.Children.Add(pick);
+            rowPick.Children.Add(tPick);
+            root.Children.Add(rowPick);
 
             // --- export / import ---
             var row3 = new DockPanel { Margin = new Thickness(0, 0, 0, 14), LastChildFill = false };

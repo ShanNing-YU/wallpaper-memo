@@ -158,7 +158,23 @@ namespace WallpaperMemo
                 ResizeMode = ResizeMode.NoResize,
                 WindowStyle = WindowStyle.ToolWindow,
             };
-            var root = new StackPanel { Margin = new Thickness(14) };
+
+            win.Loaded += (s2, e2) =>
+            {
+                try
+                {
+                    var wa = SystemParameters.WorkArea;
+                    double x = shell.Left + shell.ActualWidth + 8;
+                    if (x + win.ActualWidth > wa.Right) x = shell.Left - win.ActualWidth - 8;
+                    if (x < wa.Left) x = wa.Left + 8;
+                    double y = shell.Top;
+                    if (y + win.ActualHeight > wa.Bottom) y = wa.Bottom - win.ActualHeight - 8;
+                    win.Left = x; win.Top = y;
+                }
+                catch { }
+            };
+
+            WinGate.Register("rules", win);            var root = new StackPanel { Margin = new Thickness(14) };
 
             root.Children.Add(new TextBlock
             {

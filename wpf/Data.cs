@@ -6,9 +6,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Web.Script.Serialization;
+using System.Windows;
 
 namespace WallpaperMemo
 {
+
     public class Todo
     {
         public string id;
@@ -21,7 +23,8 @@ namespace WallpaperMemo
         public long? doneAt;
         public string status;        // "pending" | "done"
         public bool pin;
-        public string repeat;        // "" | daily | weekly | weekdays (null = none)
+        public string repeat;        // "" | daily | weekly | weekdays | "every" (null = none)
+        public long repeatEveryMin;  // minutes between repeats when repeat == "every"; 0 = unset (Electron ignores it)
         public long? deletedAt;      // soft delete for trash
     }
 
@@ -41,6 +44,8 @@ namespace WallpaperMemo
         public string petSkin = "cream";
         public string petMode = "reminder-only";
         public int[] remindRegion;           // x,y,w,h
+        public double uiScale = 1;           // font scale for the memo list (0.85 - 1.3)
+        public double[] winRect;             // normal-mode window rect (x,y,w,h), remembered across restarts
     }
 
     public class RecoveryEvent
@@ -165,5 +170,30 @@ namespace WallpaperMemo
             }
             catch (Exception err) { Console.Error.WriteLine("[backup] " + err.Message); }
         }
+    }
+
+    // every popup window registers here; re-opening the same key closes the old one first.
+    // prevents "click 100 times -> 100 stacked dialogs" across settings/trash/weekstats/rules/remind.
+    public static class WinGate
+    {
+        static readonly Dictionary<string, Window> open = new Dictionary<string, Window>();
+
+        public static void Register(string key, Window w)
+        {
+            Window old;
+            if (open.TryGetValue(key, out old))
+            {
+                try { old.Close(); } catch { }
+            }
+            open[key] = w;
+            w.Closed += (s, e) => { Window cur; if (open.TryGetValue(key, out cur) && cur == w) open.Remove(key); };
+        }
+    }
+
+    // global font scale, read from settings.json (uiScale); applied by BuildItem/inputs
+    public static class Ui
+    {
+        public static double V = 1;
+        public static double S(double base_) { return Math.Round(base_ * V, 1); }
     }
 }

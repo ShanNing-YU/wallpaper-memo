@@ -10,7 +10,7 @@ namespace WallpaperMemo
         public static readonly Color BgBase   = Color.FromArgb(235, 30, 34, 44);
         public static readonly Color Bg2Base  = Color.FromArgb(235, 38, 43, 55);
         public static readonly Color Card     = Color.FromArgb(13, 255, 255, 255);   // rgba(255,255,255,.05)
-        public static readonly Color CardHot  = Color.FromArgb(26, 255, 255, 255);   // .10
+        public static readonly Color CardHot  = Color.FromArgb(40, 255, 255, 255);   // .16 hover
         public static readonly Color Fg       = Color.FromRgb(232, 238, 247);
         public static readonly Color FgDim    = Color.FromRgb(150, 156, 168);
         public static readonly Color Accent   = Color.FromRgb(127, 184, 255);        // #7fb8ff

@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -41,6 +42,37 @@ namespace WallpaperMemo
                     }
                 }
             }
+            // explicit date, three forms:
+            //   Chinese:  12月25日 / 12月25日 15:00
+            //   ISO:      2026-12-25 / 2026/12/25
+            //   bare:     12/25 (month/day, current year)
+            var md = System.Text.RegularExpressions.Regex.Match(text, @"(?:(\d{4})[-/年])?(\d{1,2})月(\d{1,2})[日号]");
+            var mdIso = System.Text.RegularExpressions.Regex.Match(text, @"(\d{4})[-/](\d{1,2})[-/](\d{1,2})");
+            var mdBare = System.Text.RegularExpressions.Regex.Match(text, @"(?:^|\s)(\d{1,2})/(\d{1,2})(?:\s|$)");
+            int? month = null, dom = null, year = null;
+            if (mdBare.Success)          // bare 12/25: month/day, current year
+            {
+                month = int.Parse(mdBare.Groups[1].Value);
+                dom = int.Parse(mdBare.Groups[2].Value);
+            }
+            else if (mdIso.Success)      // 2026-12-25 / 2026/12/25
+            {
+                year = int.Parse(mdIso.Groups[1].Value);
+                month = int.Parse(mdIso.Groups[2].Value);
+                dom = int.Parse(mdIso.Groups[3].Value);
+            }
+            else if (md.Success)         // Chinese form 12月25日 / 2026年12月25日
+            {
+                if (md.Groups[1].Success) year = int.Parse(md.Groups[1].Value);
+                month = int.Parse(md.Groups[2].Value);
+                dom = int.Parse(md.Groups[3].Value);
+            }
+            if (month != null && (month < 1 || month > 12 || dom < 1 || dom > 31))
+            {
+                month = null; dom = null; year = null;   // not a date (e.g. "3/5 人") -> ignore
+            }
+            if (month != null) day = 0;  // exact date wins over weekday inference
+
             var hm = System.Text.RegularExpressions.Regex.Match(text, @"(\d{1,2})[:：]\s*(\d{1,2})");
             if (hm.Success) { hour = int.Parse(hm.Groups[1].Value); minute = int.Parse(hm.Groups[2].Value); }
             else
@@ -57,7 +89,14 @@ namespace WallpaperMemo
             if (day < 0 && hour < 0) return null;
 
             var d = DateTime.Now;
-            if (day >= 0) d = d.AddDays(day);
+            if (month != null && dom != null)
+            {
+                int y = year != null ? year.Value : d.Year;
+                try { d = new DateTime(y, month.Value, dom.Value, 9, 0, 0); }
+                catch { return null; }
+                if (d <= DateTime.Now) d = d.AddYears(1);   // past date -> next year
+            }
+            else if (day >= 0) d = d.AddDays(day);
             if (hour >= 0)
             {
                 d = new DateTime(d.Year, d.Month, d.Day, hour, minute, 0);
@@ -125,9 +164,9 @@ namespace WallpaperMemo
                         // when remindAt is long past), keep reminding
                         if (!string.IsNullOrEmpty(t.repeat))
                         {
-                            long next = NextRepeat(t.remindAt.Value, t.repeat);
+                            long next = NextRepeat(t.remindAt.Value, t.repeat, t.repeatEveryMin);
                             long nowMs = Store.Now();
-                            while (next > 0 && next <= nowMs) next = NextRepeat(next, t.repeat);
+                            while (next > 0 && next <= nowMs) next = NextRepeat(next, t.repeat, t.repeatEveryMin);
                             if (next > 0) { t.remindAt = next; t.remindFiredAt = null; }
                         }
                     }
@@ -144,7 +183,8 @@ namespace WallpaperMemo
         void Fire(Todo t)
         {
             var note = (t.subitems != null && t.subitems.Length > 0) ? string.Join("、", t.subitems) : "到点啦，做完记得勾掉";
-            try { DeliveryAnimation.Show(shell, t.title, note); }
+            // pet.js handDelivery parity: stage window in the remind region
+            try { PetStage.Show(shell, t.title, note); }
             catch (Exception err)
             {
                 try
@@ -159,9 +199,10 @@ namespace WallpaperMemo
         }
 
         // port of nextRepeatTime: keep hh:mm:ss, roll days
-        static long NextRepeat(long fromMs, string repeat)
+        static long NextRepeat(long fromMs, string repeat, long everyMin)
         {
             var d = NaturalTime.FromEpoch(fromMs);
+            if (repeat == "every" && everyMin > 0) return NaturalTime.Epoch(d.AddMinutes(everyMin));
             if (repeat == "daily") return NaturalTime.Epoch(d.AddDays(1));
             if (repeat == "weekly") return NaturalTime.Epoch(d.AddDays(7));
             if (repeat == "weekdays")
@@ -178,22 +219,51 @@ namespace WallpaperMemo
     {
         static Shell shell;
         static TodoPane pane;
+        static long RepeatEveryMin = 30;
 
         public static void Init(Shell sh, TodoPane pn) { shell = sh; pane = pn; }
 
+        static Window openWin;   // singleton: clicking "+ 设提醒" repeatedly must not stack dialogs
+
         public static void OpenFor(Todo t, TodoPane pn, TextBlock anchor)
         {
+            if (openWin != null)
+            {
+                try { openWin.Close(); } catch { }
+                openWin = null;
+            }
             var win = new Window
             {
                 Title = "设置提醒：" + t.title,
                 SizeToContent = SizeToContent.WidthAndHeight,
                 MaxWidth = 340,
-                WindowStartupLocation = WindowStartupLocation.CenterScreen,
+                // pop up next to the anchor link (inside the memo area), not screen-center
+                WindowStartupLocation = WindowStartupLocation.Manual,
                 Background = Theme.Bg2Brush,
                 ResizeMode = ResizeMode.NoResize,
                 WindowStyle = WindowStyle.ToolWindow,
             };
-            var root = new StackPanel { Margin = new Thickness(14) };
+                        openWin = win;
+            win.Closed += (s2, e2) => { if (openWin == win) openWin = null; };
+            win.Loaded += (s2, e2) =>
+            {
+                try
+                {
+                    var p = anchor.PointToScreen(new Point(0, 0));   // physical px
+                    var src = System.Windows.PresentationSource.FromVisual(win);
+                    double dpi = src != null ? src.CompositionTarget.TransformToDevice.M11 : 1.0;
+                    double ax = p.X / dpi, ay = p.Y / dpi;           // DIP
+                    var wa = SystemParameters.WorkArea;
+                    double left = ax - win.ActualWidth - 6;          // left of the anchor
+                    if (left < wa.Left) left = ax + 6;               // flip right if clipped
+                    double top = ay - 8;
+                    if (top + win.ActualHeight > wa.Bottom) top = wa.Bottom - win.ActualHeight;
+                    if (top < wa.Top) top = wa.Top;
+                    win.Left = left; win.Top = top;
+                }
+                catch { }
+            };
+var root = new StackPanel { Margin = new Thickness(14) };
 
             var quick = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) };
             long nowMs = Store.Now();
@@ -222,15 +292,63 @@ namespace WallpaperMemo
             };
             repBtn.Click += (s, e) =>
             {
-                var order = new[] { "", "daily", "weekly", "weekdays" };
-                int idx = 0;
-                for (int i = 0; i < order.Length; i++) if (order[i] == (t.repeat ?? "")) idx = i;
-                t.repeat = order[(idx + 1) % order.Length];
-                if (t.repeat.Length == 0) t.repeat = null;
-                repBtn.Content = RepeatLabel(t.repeat);
-                pane.SaveAndRender();
+                // menu instead of blind cycling: all five options visible at once
+                var menu = new ContextMenu();
+                var items = new[] {
+                    new[] { "不重复", "" },
+                    new[] { "🔁 每天", "daily" },
+                    new[] { "🔁 每周", "weekly" },
+                    new[] { "🔁 工作日", "weekdays" },
+                    new[] { "🔁 每隔一段时间…", "every" },
+                };
+                foreach (var it in items)
+                {
+                    var mi = new MenuItem { Header = it[0], IsChecked = (t.repeat ?? "") == it[1] };
+                    var pick = it[1];
+                    mi.Click += (s2, e2) =>
+                    {
+                        t.repeat = pick.Length == 0 ? null : pick;
+                        if (t.repeat == "every" && t.repeatEveryMin <= 0) t.repeatEveryMin = 30;
+                        RepeatEveryMin = t.repeatEveryMin;
+                        repBtn.Content = RepeatLabel(t.repeat);
+                        pane.SaveAndRender();
+                    };
+                    menu.Items.Add(mi);
+                }
+                menu.PlacementTarget = repBtn;
+                menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+                menu.IsOpen = true;
             };
             root.Children.Add(repBtn);
+
+            // custom interval row, visible only when repeat == "every"
+            if (t.repeat == "every")
+            {
+                var everyRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
+                var lb1 = new TextBlock { Text = "每隔 ", FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Foreground = Theme.FgBrush };
+                var numBox = new TextBox
+                {
+                    Width = 56, FontSize = 12,
+                    Text = t.repeatEveryMin > 0 ? t.repeatEveryMin.ToString() : "30",
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                };
+                var lb2 = new TextBlock { Text = " 分钟再次提醒", FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Foreground = Theme.FgBrush };
+                numBox.LostFocus += (s2, e2) =>
+                {
+                    long v = 0;
+                    long.TryParse((numBox.Text ?? "").Trim(), out v);
+                    if (v < 1) v = 1;
+                    if (v > 525600) v = 525600; // clamp: 1 year
+                    t.repeatEveryMin = v;
+                    RepeatEveryMin = v;
+                    repBtn.Content = RepeatLabel(t.repeat);
+                    pane.SaveAndRender();
+                };
+                everyRow.Children.Add(lb1);
+                everyRow.Children.Add(numBox);
+                everyRow.Children.Add(lb2);
+                root.Children.Add(everyRow);
+            }
 
             // custom datetime
             var customRow = new StackPanel { Orientation = Orientation.Horizontal };
@@ -306,6 +424,12 @@ namespace WallpaperMemo
             if (repeat == "daily") return "🔁 每天（提醒后自动顺延）";
             if (repeat == "weekly") return "🔁 每周（提醒后自动顺延）";
             if (repeat == "weekdays") return "🔁 工作日（提醒后自动顺延）";
+if (repeat == "every")
+{
+    long m = RepeatEveryMin;
+    return m >= 60 ? "🔁 每 " + (m / 60) + " 小时（提醒后自动顺延）"
+                   : "🔁 每 " + m + " 分钟（提醒后自动顺延）";
+}
             return "🔁 不重复";
         }
 
@@ -459,7 +583,15 @@ namespace WallpaperMemo
             paperG.Children.Add(noteTb);
             paperG.Children.Add(dismiss);
             paperG.Opacity = 0;
-            paperG.RenderTransform = new TranslateTransform(0, 50);
+            // folded -> unfolded: scaleX 0.18 -> 1 around the left fold edge (pet.html paperG
+            // transform-origin: left center), fold lines fade out after settling
+            var paperScale = new ScaleTransform(0.18, 1);
+            var paperT = new TranslateTransform(0, 50);
+            var paperTG = new TransformGroup();
+            paperTG.Children.Add(paperScale);
+            paperTG.Children.Add(paperT);
+            paperG.RenderTransform = paperTG;
+            paperG.RenderTransformOrigin = new Point(0.07, 0.5);
             paperG.MouseLeftButtonDown += (s, e) => { try { overlay.Close(); } catch { } };
             Canvas.SetLeft(paperG, 0); Canvas.SetTop(paperG, 0);
             canvas.Children.Add(paperG);
@@ -504,8 +636,11 @@ namespace WallpaperMemo
                 };
                 pawDown.Completed += (s2, e2) =>
                 {
-                    // 2) paper unfolds upward with overshoot bounce
-                    var paperT = (TranslateTransform)paperG.RenderTransform;
+                    // 2) paper unfolds: rises with overshoot AND expands horizontally from
+                    //    the folded state (scaleX 0.18 -> 1); fold lines soften after
+                    var tg2 = (TransformGroup)paperG.RenderTransform;
+                    var riseT = (TranslateTransform)tg2.Children[1];
+                    var unfoldX = (ScaleTransform)tg2.Children[0];
                     var kf = new DoubleAnimationUsingKeyFrames();
                     kf.KeyFrames.Add(new System.Windows.Media.Animation.LinearDoubleKeyFrame(50, TimeSpan.Zero));
                     var f1 = new System.Windows.Media.Animation.EasingDoubleKeyFrame(-9, TimeSpan.FromMilliseconds(300));
@@ -513,9 +648,20 @@ namespace WallpaperMemo
                     var f2 = new System.Windows.Media.Animation.EasingDoubleKeyFrame(0, TimeSpan.FromMilliseconds(520));
                     f2.EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut };
                     kf.KeyFrames.Add(f1); kf.KeyFrames.Add(f2);
-                    paperT.BeginAnimation(TranslateTransform.YProperty, kf);
+                    riseT.BeginAnimation(TranslateTransform.YProperty, kf);
+                    var unfold = new DoubleAnimation
+                    {
+                        From = 0.18, To = 1, Duration = TimeSpan.FromMilliseconds(480),
+                        EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                    };
+                    unfoldX.BeginAnimation(ScaleTransform.ScaleXProperty, unfold);
                     var fade = new DoubleAnimation { From = 0, To = 1, Duration = TimeSpan.FromMilliseconds(300) };
                     paperG.BeginAnimation(UIElement.OpacityProperty, fade);
+                    foreach (System.Windows.Shapes.Line ln in paperG.Children.OfType<System.Windows.Shapes.Line>())
+                    {
+                        var lf = new DoubleAnimation { From = 0.5, To = 0.25, Duration = TimeSpan.FromMilliseconds(500), BeginTime = TimeSpan.FromMilliseconds(320) };
+                        ln.BeginAnimation(UIElement.OpacityProperty, lf);
+                    }
                     // 3) text appears after the paper settles
                     var tfade = new DoubleAnimation { From = 0, To = 1, Duration = TimeSpan.FromMilliseconds(240) };
                     tfade.BeginTime = TimeSpan.FromMilliseconds(300);

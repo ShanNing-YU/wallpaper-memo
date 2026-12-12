@@ -22,6 +22,13 @@ namespace WallpaperMemo
                 app.Run(new AnimRenderWindow());
                 return;
             }
+            // --petrender: render the pet stage (hand+paper+bubble) end state off-screen
+            if (args != null && args.Length > 0 && args[0] == "--petrender")
+            {
+                var app = new Application();
+                app.Run(new PetRenderWindow());
+                return;
+            }
             // --uirender: render the main window visual tree off-screen (UI verification)
             if (args != null && args.Length > 0 && args[0] == "--uirender")
             {
@@ -179,7 +186,62 @@ namespace WallpaperMemo
         }
     }
 
-    // off-screen render of the main window visual tree (no display dependency)
+    // off-screen render of the pet stage end state (wallpaper backdrop for context)
+    public class PetRenderWindow : Window
+    {
+        protected override void OnSourceInitialized(EventArgs e)
+        {
+            base.OnSourceInitialized(e);
+            try
+            {
+                var sw = new StageWindow(null, new Rect(0, 0, 340, 260), "明天 15:00 交周报", "带钥匙、锁门、关窗");
+                var card = StageWindow.PeekCard(sw);
+                // end state: slid in, fully opaque
+                var slide = (TranslateTransform)card.RenderTransform;
+                slide.X = 0;
+                card.Opacity = 1;
+                // detach: card lives inside the window's root grid
+                var rootGrid = sw.Content as Grid;
+                if (rootGrid != null) { rootGrid.Children.Remove(card); sw.Content = null; }
+                ImageBrush wallBrush = null;
+                try
+                {
+                    var wp = (string)Microsoft.Win32.Registry.CurrentUser.OpenSubKey("Control Panel\\Desktop").GetValue("WallPaper");
+                    if (!string.IsNullOrEmpty(wp) && System.IO.File.Exists(wp))
+                    {
+                        var bi = new BitmapImage();
+                        bi.BeginInit(); bi.CacheOption = BitmapCacheOption.OnLoad;
+                        bi.UriSource = new Uri(wp); bi.DecodePixelWidth = 420; bi.EndInit();
+                        wallBrush = new ImageBrush(bi) { Stretch = Stretch.UniformToFill };
+                    }
+                }
+                catch { }
+                var backdrop = new Border
+                {
+                    Background = wallBrush ?? (Brush)new SolidColorBrush(Color.FromRgb(38, 42, 52)),
+                    Child = card,
+                    Width = 340, Height = 260,
+                };
+                backdrop.Measure(new Size(340, 260));
+                backdrop.Arrange(new Rect(0, 0, 340, 260));
+                backdrop.UpdateLayout();
+                var rtb = new RenderTargetBitmap(680, 520, 192, 192, PixelFormats.Pbgra32);
+                rtb.Render(backdrop);
+                var enc = new PngBitmapEncoder();
+                enc.Frames.Add(BitmapFrame.Create(rtb));
+                using (var fs = System.IO.File.Create(@"C:\Users\YUZQ\AppData\Local\Temp\pet-render.png"))
+                    enc.Save(fs);
+                Environment.Exit(0);
+            }
+            catch (Exception err)
+            {
+                try { System.IO.File.WriteAllText(
+                    System.IO.Path.Combine(Shell.DataLogDir(), "petrender-error.log"), err.ToString()); } catch { }
+                Environment.Exit(1);
+            }
+        }
+    }
+
     public class UIRenderWindow : Window
     {
         protected override void OnSourceInitialized(EventArgs e)

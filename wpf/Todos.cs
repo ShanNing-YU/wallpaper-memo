@@ -18,14 +18,32 @@ namespace WallpaperMemo
         public TodoPane(Shell shell)
         {
             this.shell = shell;
+            RebindInputs();
+        }
+
+        // RebuildUi recreates TodoInput/SearchBox/DoneHead; the KeyDown/TextChanged handlers
+        // must be re-attached to the NEW controls, otherwise Enter-to-add silently dies.
+        public void RebindInputs()
+        {
+            shell.TodoInput.KeyDown -= OnInputKey;   // avoid double-bind
             shell.TodoInput.KeyDown += OnInputKey;
-            shell.SearchBox.TextChanged += (s, e) => { query = shell.SearchBox.Text.Trim().ToLower(); Render(); };
-            shell.DoneHead.MouseLeftButtonDown += (s, e) =>
-            {
-                doneOpen = !doneOpen;
-                shell.DoneListPane.Visibility = doneOpen ? Visibility.Visible : Visibility.Collapsed;
-                Render();
-            };
+            shell.SearchBox.TextChanged -= OnSearch;
+            shell.SearchBox.TextChanged += OnSearch;
+            shell.DoneHead.MouseLeftButtonDown -= OnDoneHead;
+            shell.DoneHead.MouseLeftButtonDown += OnDoneHead;
+        }
+
+        void OnSearch(object sender, System.Windows.Controls.TextChangedEventArgs e)
+        {
+            query = shell.SearchBox.Text.Trim().ToLower();
+            Render();
+        }
+
+        void OnDoneHead(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            doneOpen = !doneOpen;
+            shell.DoneListPane.Visibility = doneOpen ? Visibility.Visible : Visibility.Collapsed;
+            Render();
         }
 
         public void Reload()
@@ -121,7 +139,40 @@ namespace WallpaperMemo
             // week summary bar
             var s = WeekStats.Compute(alive);
             var txt = WeekStats.BarText(s);
-            if (txt != lastWeekBar) { lastWeekBar = txt; shell.WeekBar.Content = new TextBlock { Text = txt, Foreground = Theme.FgBrush, FontSize = 12 }; }
+            if (txt != lastWeekBar)
+            {
+                lastWeekBar = txt;
+                var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                row.Children.Add(Icons.Make("chart", Theme.Accent));
+                row.Children.Add(new TextBlock
+                {
+                    Text = txt, Foreground = Skin.Fg, FontSize = Ui.S(11.5),
+                    VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0),
+                });
+                // todoBadge port: golden chip with the open count (right of the stats)
+                int open = 0;
+                foreach (var t in alive) if (t.status != "done") open++;
+                if (open > 0)
+                {
+                    var badge = new Border
+                    {
+                        Background = new SolidColorBrush(Color.FromArgb(36, 255, 193, 94)),
+                        CornerRadius = new CornerRadius(7),
+                        Padding = new Thickness(6, 0, 6, 1),
+                        Margin = new Thickness(8, 0, 0, 0),
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Child = new TextBlock
+                        {
+                            Text = open + " 待办",
+                            Foreground = Theme.GoldBrush,
+                            FontSize = Ui.S(10.5),
+                            FontWeight = FontWeights.SemiBold,
+                        },
+                    };
+                    row.Children.Add(badge);
+                }
+                shell.WeekBar.Content = row;
+            }
         }
         string lastWeekBar = "";
 
@@ -133,16 +184,23 @@ namespace WallpaperMemo
 
         FrameworkElement BuildItem(Todo t, bool done)
         {
+            var cardBg = t.pin && !done
+                ? Color.FromArgb(30, 255, 200, 80)    // pinned warm tint
+                : Color.FromArgb(28, 255, 255, 255);  // raised card (white 11%)
             var card = new Border
             {
-                CornerRadius = new CornerRadius(8),
-                Background = t.pin && !done
-                    ? new SolidColorBrush(Color.FromArgb(20, 255, 200, 80))   // CSS :has(.pinned) 金底
-                    : (Brush)Theme.CardBrush,
-                Padding = new Thickness(10, 8, 10, 8),
-                Margin = new Thickness(0, 2, 0, 2),
-                Cursor = Cursors.Hand,
+                // parity: Electron treats the whole .todo-item as interactive for click-through
+                // parity: Electron treats the whole .todo-item as interactive for click-through
                 Tag = "interactive",   // wallpaper-mode click-through guard
+                CornerRadius = new CornerRadius(10),
+                Background = Skin.IsWallpaper
+                    ? (t.pin && !done ? (Brush)new SolidColorBrush(Color.FromArgb(40, 255, 200, 80)) : Skin.CardFill)
+                    : new SolidColorBrush(cardBg),
+                BorderBrush = Skin.IsWallpaper ? Skin.CardLine : null,
+                BorderThickness = new Thickness(Skin.IsWallpaper ? 1 : 0),
+                Padding = new Thickness(11, 9, 11, 9),
+                Margin = new Thickness(0, 2, 0, 5),
+                Cursor = Cursors.Hand,
             };
 
             var grid = new Grid();
@@ -172,7 +230,7 @@ namespace WallpaperMemo
             {
                 Text = "✓",
                 Foreground = new SolidColorBrush(Color.FromRgb(16, 35, 60)),    // CSS color #10233c
-                FontSize = 10.5,
+                FontSize = Ui.S(10.5),
                 FontWeight = FontWeights.Bold,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -187,17 +245,75 @@ namespace WallpaperMemo
             {
                 Text = t.title + ((t.subitems != null && t.subitems.Length > 0)
                     ? "（" + t.subitems.Length + "项）" : ""),
-                Foreground = done ? Theme.FgDimBrush : Theme.FgBrush,
-                FontSize = 13.5,
+                Foreground = done ? Skin.FgDim : Skin.Fg,
+                FontSize = Ui.S(13.5),
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(7, 0, 0, 0),
             };
             if (done) title.TextDecorations = TextDecorations.Strikethrough;
             if (t.subitems != null && t.subitems.Length > 0)
-                title.ToolTip = "清单：" + string.Join("、", t.subitems);
+                title.ToolTip = "清单：" + string.Join("、", t.subitems) + "\n（双击标题可编辑）";
+            else
+                title.ToolTip = "双击可编辑";
             Grid.SetColumn(title, 1);
             row.Children.Add(title);
+            // double-click to edit in place: swap the TextBlock for a TextBox,
+            // Enter saves (natural-time parsing still applies on the saved text), Esc cancels
+            title.Cursor = Cursors.Hand;
+            title.MouseLeftButtonDown += (s2, e2) =>
+            {
+                if (e2.ClickCount < 2) return;
+                e2.Handled = true;
+                var box = new TextBox
+                {
+                    Text = t.title,
+                    FontSize = Ui.S(13),
+                    Foreground = Skin.Fg,
+                    Background = Skin.InputFill,
+                    BorderBrush = Theme.AccentBrush,
+                    BorderThickness = new Thickness(1),
+                    Padding = new Thickness(4, 2, 4, 2),
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                int col = Grid.GetColumn(title);
+                int idx = row.Children.IndexOf(title);
+                row.Children.Remove(title);
+                box.SetValue(Grid.ColumnProperty, col);
+                row.Children.Insert(idx, box);
+                box.Focus();
+                box.SelectAll();
+                System.Windows.RoutedEventHandler onLost = null;
+                Action Restore = () =>
+                {
+                    if (onLost != null) box.LostFocus -= onLost;
+                    int i2 = row.Children.IndexOf(box);
+                    if (i2 >= 0) row.Children.Remove(box);
+                    title.SetValue(Grid.ColumnProperty, col);
+                    row.Children.Insert(i2 >= 0 ? i2 : idx, title);
+                    Render();
+                };
+                onLost = (s3, e3) => { if (row.Children.Contains(box)) Restore(); };
+                box.LostFocus += onLost;
+                Action save = () =>
+                {
+                    var nt = box.Text == null ? "" : box.Text.Trim();
+                    if (nt.Length == 0) { Restore(); return; }
+                    // keep natural-time behaviour: re-parse "明天 15:00 交周报" style input
+                    var parsed = NaturalTime.Parse(nt);
+                    t.title = parsed != null ? parsed.title : nt;
+                    if (parsed != null && parsed.remindAt != null && parsed.remindAt > 0)
+                        t.remindAt = parsed.remindAt;
+                    Store.Write("todos.json", todos);
+                    Restore();
+                    shell.Toast("已保存");
+                };
+                box.KeyDown += (s3, e3) =>
+                {
+                    if (e3.Key == Key.Enter) { e3.Handled = true; save(); }
+                    else if (e3.Key == Key.Escape) { e3.Handled = true; Restore(); }
+                };
+                            };
 
             // actions (visible while hovering the row)
             var actions = new StackPanel
@@ -212,10 +328,10 @@ namespace WallpaperMemo
                 pin.MouseLeftButtonDown += (s, e) => { e.Handled = true; TogglePin(t); };
                 if (t.pin) pin.Opacity = 1;
                 actions.Children.Add(pin);
-                var del = MiniAct("✕", "删除（30 天内可在回收站找回）");
-                del.MouseLeftButtonDown += (s, e) => { e.Handled = true; Delete(t); };
-                actions.Children.Add(del);
             }
+            var del = MiniAct("✕", "删除（30 天内可在回收站找回）");
+            del.MouseLeftButtonDown += (s, e) => { e.Handled = true; Delete(t); };
+            actions.Children.Add(del);
             Grid.SetColumn(actions, 2);
             row.Children.Add(actions);
 
@@ -224,7 +340,7 @@ namespace WallpaperMemo
             var time = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
-                Margin = new Thickness(24, 3, 0, 0),
+                Margin = new Thickness(24, 6, 0, 0),
             };
             Grid.SetRow(time, 1);
             grid.Children.Add(time);
@@ -235,32 +351,27 @@ namespace WallpaperMemo
                 bool fired = t.remindFiredAt != null && t.remindFiredAt > 0;
                 var remind = new TextBlock
                 {
-                    // fired reminders fold into one gold chip (no triple-timestamp noise)
-                    Text = fired ? "✓ 已提醒" : (t.remindAt != null && t.remindAt > 0
+                    // fired reminders fold into one gold text chip (no triple-timestamp noise)
+                    Text = fired ? "已提醒" : (t.remindAt != null && t.remindAt > 0
                         ? "提 " + Fmt(t.remindAt.Value)
                         : "+ 设提醒"),
-                    FontSize = 10.5,
+                    FontSize = Ui.S(10.5),
                     Foreground = fired ? Theme.GoldBrush : Theme.AccentBrush,
                     Cursor = Cursors.Hand,
-                    Padding = new Thickness(6, 1, 6, 2),
+                    Padding = new Thickness(2, 0, 2, 1),
                     Margin = new Thickness(0, 0, 8, 0),
+                    // CSS .remind: dashed accent underline -> clickable link feel
+                    TextDecorations = fired ? null : new TextDecorationCollection
+                    {
+                        new TextDecoration
+                        {
+                            Location = TextDecorationLocation.Underline,
+                            Pen = new Pen(new SolidColorBrush(Color.FromArgb(110, 127, 184, 255)), 1),
+                        },
+                    },
                 };
-                var remindBd = new Border
-                {
-                    CornerRadius = new CornerRadius(7),
-                    Background = fired
-                        ? new SolidColorBrush(Color.FromArgb(26, 255, 217, 138))
-                        : (Brush)new SolidColorBrush(Color.FromArgb(26, 127, 184, 255)),
-                    BorderBrush = fired
-                        ? new SolidColorBrush(Color.FromArgb(90, 255, 217, 138))
-                        : (Brush)new SolidColorBrush(Color.FromArgb(90, 127, 184, 255)),
-                    BorderThickness = new Thickness(1),
-                    Child = remind,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Tag = "interactive",
-                };
-                remindBd.MouseLeftButtonDown += (s, e) => { e.Handled = true; RemindEditor.OpenFor(t, this, remind); };
-                time.Children.Add(remindBd);
+                remind.MouseLeftButtonDown += (s, e) => { e.Handled = true; RemindEditor.OpenFor(t, this, remind); };
+                time.Children.Add(remind);
             }
             else
             {
@@ -306,7 +417,7 @@ namespace WallpaperMemo
             {
                 Text = glyph,
                 Foreground = Theme.FgDimBrush,
-                FontSize = 12,
+                FontSize = Ui.S(12),
                 Margin = new Thickness(4, 0, 2, 0),
                 Cursor = Cursors.Hand,
                 ToolTip = tip,
@@ -318,8 +429,8 @@ namespace WallpaperMemo
             return new TextBlock
             {
                 Text = text,
-                Foreground = Theme.FgDimBrush,
-                FontSize = 10.5,
+                Foreground = Skin.IsWallpaper ? Skin.FgDim : (Brush)new SolidColorBrush(Color.FromArgb(130, 232, 238, 247)),
+                FontSize = Ui.S(10.5),
                 Margin = new Thickness(0, 0, 8, 0),
             };
         }
