@@ -91,6 +91,7 @@ namespace WallpaperMemo
 
             bool wp = m == "wallpaper";
             shell.Opacity = 1;
+            shell.ShowInTaskbar = !wp;   // P10: 贴壁纸模式任务栏不留应用按钮，只留托盘图标
             if (wp)
             {
                 shell.Topmost = false;

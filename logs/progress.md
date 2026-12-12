@@ -60,3 +60,8 @@
 - 12-12 16:43 P9/P8 叠加验证 ✅ wp-dark 皮肤+RebuildUi：无最小化/关闭按钮、无标题/功能岛/统计/回收站，3 条待办清晰（明天15:00交周报/继续胡说/胡说）。截图 logs/verify_p9_wallpaper_v2.png。普通皮肤渲染无回归。
 - 12-12 16:50 应用已重启（Popen start_new_session 配方，PID 9080）。terminal 前台 cmd start 起 GUI 被超时连杀一次（handoff 警告过的坑，勿再犯）。
 - 待用户：P10 解读确认（托盘角标 vs 贴角窗体徽章）、P12 标杆截图、屏幕实测 P8/P9/P11/P13。
+- 12-12 17:00 P10 ✅（用户拍板解读：任务栏不留、只留右下角托盘）三件套：①WallpaperMode.SetMode 加 shell.ShowInTaskbar=!wp；②托盘图标 GDI 画红色待办数角标（15s 刷新同步扫描器，DestroyIcon 防句柄泄漏）+tooltip「桌面备忘录（N 条待办）」；③托盘菜单补「测试提醒」（贴壁纸模式 island 隐藏后的当场演出入口）。
+- 12-12 17:05 P12 ✅ 提醒卡按用户标准「整齐工整简洁」重做（两轮链式微调被否后换新方向）：Win11 通知式三行结构（13px 铃铛+「提醒」识别行 / 14.5 半粗标题 / 12.5 淡正文），删掉 40px 徽章圆、3px 侧边彩条、60px 倒计时条三件装饰，内边距统一 16/13/16/14，卡片 340px。45s 自动关闭与点击关闭保留。真实提醒链路=ReminderScanner.Fire→PetStage.Show→StageWindow（已核实唯一站点，DeliveryAnimation 仅测试渲染用）。
+- 12-12 17:06 P12 验证 ✅ petrender 离屏渲染 logs/verify_p12_card.png：三行结构、零装饰、严格左对齐，vision 按「整齐工整简洁」评 9.5/10。注意：16:59 首次 petrender 跑了旧 exe（BUILD FAILED 被忽略，Memo.exe 占用文件）——重犯 skill 里「旧二进制假验证」坑，已按 杀进程→编译→渲染 流程重跑。
+- 12-12 17:08 应用已重启（PID 9000，带 P8/P9/P10/P11/P12 全部修复）。BUILD OK×2（Tray.cs 测试提醒入口补编译）。
+- 待用户验收：调字体（P8）、任务栏无按钮+托盘角标（P10）、设置窗大小三档+抓手（P11）、贴壁纸标题栏无按钮（P9）、托盘→测试提醒看新卡（P12）、重新录入待办确认落盘（P13）。全部点头后才 push GitHub。

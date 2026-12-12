@@ -42,6 +42,11 @@ namespace WallpaperMemo
             var petItem = new WF.ToolStripMenuItem("平时也显示猫爪（未实现，Phase 8）");
             petItem.Enabled = false;
             menu.Items.Add(petItem);
+            menu.Items.Add("测试提醒", null, (s, e) =>
+            {
+                try { PetStage.Show(shell, "测试提醒", "这是一次测试，做完记得勾掉"); }
+                catch { }
+            });
             menu.Items.Add("设置", null, (s, e) =>
             {
                 ShowMain();
@@ -51,6 +56,13 @@ namespace WallpaperMemo
             menu.Items.Add("退出", null, (s, e) => { realExit = true; icon.Visible = false; shell.Close(); });
             icon.ContextMenuStrip = menu;
             icon.DoubleClick += (s, e) => ShowMain();
+
+            // P10: tray badge — the icon carries the open-todo count (red corner dot),
+            // tooltip reads it out; refreshed every 15s in step with the reminder scanner
+            var badgeTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+            badgeTimer.Tick += (s, e) => UpdateBadge();
+            badgeTimer.Start();
+            UpdateBadge();
 
             // close (✕) hides to tray instead of exiting - same as the Electron edition
             shell.Closing += (s, e) =>
@@ -64,6 +76,77 @@ namespace WallpaperMemo
             shell.Show();
             shell.WindowState = WindowState.Normal;
             shell.Activate();
+        }
+
+        // ---- P10 tray badge ----
+        System.Drawing.Icon curIcon;   // last icon we handed to NotifyIcon (handle must be destroyed on replace)
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern bool DestroyIcon(IntPtr h);
+
+        void UpdateBadge()
+        {
+            try
+            {
+                var todos = Store.Read<List<Todo>>("todos.json", new List<Todo>());
+                int open = 0;
+                foreach (var t in todos) if (t.deletedAt == null && t.status != "done") open++;
+                icon.Text = "桌面备忘录" + (open > 0 ? "（" + open + " 条待办）" : "");
+                var ni = MakeBadgeIcon(open);
+                if (ni != null)
+                {
+                    var old = curIcon;
+                    icon.Icon = ni;
+                    curIcon = ni;
+                    if (old != null && old.Handle != IntPtr.Zero)
+                    {
+                        try { DestroyIcon(old.Handle); } catch { }
+                        old.Dispose();
+                    }
+                }
+            }
+            catch { }
+        }
+
+        // draw icon.ico + a red corner dot with the count (GDI, system-drawing only)
+        static System.Drawing.Icon MakeBadgeIcon(int count)
+        {
+            try
+            {
+                using (var bmp = new System.Drawing.Bitmap(32, 32))
+                {
+                    using (var g = System.Drawing.Graphics.FromImage(bmp))
+                    {
+                        g.Clear(System.Drawing.Color.Transparent);
+                        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                        var icoPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "icon.ico");
+                        if (File.Exists(icoPath))
+                            using (var ic = new System.Drawing.Icon(icoPath, 32, 32))
+                                g.DrawIcon(ic, new System.Drawing.Rectangle(0, 0, 32, 32));
+                        if (count > 0)
+                        {
+                            string txt = count > 99 ? "99+" : count.ToString();
+                            using (var f = new System.Drawing.Font("Segoe UI", count >= 10 ? 8.5f : 10f, System.Drawing.FontStyle.Bold))
+                            using (var red = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(235, 214, 72, 62)))
+                            using (var white = new System.Drawing.SolidBrush(System.Drawing.Color.White))
+                            {
+                                var sz = g.MeasureString(txt, f);
+                                float bw = sz.Width + 3, bh = sz.Height;
+                                var rect = new System.Drawing.RectangleF(32 - bw, 32 - bh, bw, bh);
+                                g.FillEllipse(red, rect.X, rect.Y, rect.Width, rect.Height);
+                                var sf = new System.Drawing.StringFormat
+                                {
+                                    Alignment = System.Drawing.StringAlignment.Center,
+                                    LineAlignment = System.Drawing.StringAlignment.Center,
+                                };
+                                g.DrawString(txt, f, white, rect.X + rect.Width / 2f, rect.Y + rect.Height / 2f, sf);
+                            }
+                        }
+                    }
+                    return System.Drawing.Icon.FromHandle(bmp.GetHicon());
+                }
+            }
+            catch { return null; }
         }
 
         public void Dispose()

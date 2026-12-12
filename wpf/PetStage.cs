@@ -1,7 +1,7 @@
-// Reminder toast card: modern glass-style notification (user-approved redesign away from
-// the hand-drawn paper look). Frameless transparent topmost window in the remind region;
-// a rounded dark card slides in from the right with an accent bar, bell badge, countdown
-// progress bar; click anywhere to dismiss, 45s auto-close.
+// Reminder toast card (P12 redesign: 整齐/工整/简洁 — flat Win11-notification structure,
+// no accent bar / badge circle / countdown bar). Frameless transparent topmost window in
+// the remind region; a rounded dark card rises in with a small fade; click anywhere to
+// dismiss, 45s auto-close.
 using System;
 using System.Windows;
 using System.Windows.Controls;
@@ -105,7 +105,6 @@ namespace WallpaperMemo
 
 
         Border card;
-        ProgressBar life;
         DispatcherTimer timeout;
         Shell shell;
         bool closing;
@@ -122,114 +121,68 @@ namespace WallpaperMemo
             Left = region.X; Top = region.Y;
             Width = region.Width; Height = region.Height;
 
-            // ---- the card ----
+            // ---- the card (P12: 整齐/工整/简洁 — flat Win11-notification structure, one
+            // identity line + title + note, strict left alignment; the old badge circle /
+            // accent bar / countdown bar decorations are gone) ----
             card = new Border
             {
-                CornerRadius = new CornerRadius(16),
-                Background = new SolidColorBrush(Color.FromArgb(232, 22, 27, 36)),   // #141a24-ish
-                BorderBrush = new SolidColorBrush(Color.FromArgb(28, 255, 255, 255)),
+                CornerRadius = new CornerRadius(12),
+                Background = new SolidColorBrush(Color.FromArgb(246, 30, 33, 40)),
+                BorderBrush = new SolidColorBrush(Color.FromArgb(26, 255, 255, 255)),
                 BorderThickness = new Thickness(1),
-                Padding = new Thickness(20, 16, 20, 14),
-                Width = Math.Min(320, region.Width - 20),
+                Padding = new Thickness(16, 13, 16, 14),
+                Width = Math.Min(340, region.Width - 20),
                 // system-notification anchoring: bottom-right corner of the region,
                 // 16px from screen edges (pet.js default region sits 80/60 in from the corner)
                 VerticalAlignment = VerticalAlignment.Bottom,
                 HorizontalAlignment = HorizontalAlignment.Right,
                 Effect = new DropShadowEffect
                 {
-                    BlurRadius = 36, ShadowDepth = 8, Direction = 270,
-                    Opacity = 0.45, Color = Colors.Black,
+                    BlurRadius = 22, ShadowDepth = 5, Direction = 270,
+                    Opacity = 0.35, Color = Colors.Black,
                 },
             };
 
-            var grid = new Grid();
-            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Auto) });
-            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Auto) });
-            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Auto) });
-            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Auto) });
+            var col = new StackPanel();
 
-            // row 0: bell badge + "有一件事等你"
-            var head = new Grid { Margin = new Thickness(0, 0, 0, 10) };
-            var badge = new Border
-            {
-                Width = 40, Height = 40,
-                CornerRadius = new CornerRadius(20),
-                Background = new SolidColorBrush(Color.FromArgb(36, 127, 184, 255)),
-                HorizontalAlignment = HorizontalAlignment.Left,
-                Child = Icons.Make("bell", Color.FromRgb(150, 196, 255)),
-            };
-            head.Children.Add(badge);
-            var tag = new TextBlock
+            // identity line: small bell + dim label, one quiet row (Win11 app-name row parity)
+            var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 7) };
+            var bell = Icons.Make("bell", Color.FromRgb(150, 196, 255), 13);
+            bell.VerticalAlignment = VerticalAlignment.Center;
+            head.Children.Add(bell);
+            head.Children.Add(new TextBlock
             {
                 Text = "提醒",
-                Foreground = new SolidColorBrush(Color.FromArgb(160, 232, 238, 247)),
+                Foreground = new SolidColorBrush(Color.FromArgb(150, 214, 222, 234)),
                 FontSize = 11.5,
                 VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(52, 0, 0, 0),
-            };
-            head.Children.Add(tag);
-            grid.Children.Add(head);
-            Grid.SetRow(head, 0);
+                Margin = new Thickness(7, 0, 0, 0),
+            });
+            col.Children.Add(head);
 
-            // row 1: title
-            var t = new TextBlock
+            // title
+            col.Children.Add(new TextBlock
             {
                 Text = title,
-                Foreground = new SolidColorBrush(Color.FromRgb(240, 244, 250)),
-                FontSize = 15, FontWeight = FontWeights.Bold,
+                Foreground = new SolidColorBrush(Color.FromRgb(242, 245, 250)),
+                FontSize = 14.5,
+                FontWeight = FontWeights.SemiBold,
                 TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 0, 0, 6),
-            };
-            grid.Children.Add(t);
-            Grid.SetRow(t, 1);
+            });
 
-            // row 2: note (subitems)
+            // note (subitems) — only when present, keeps the card tight
             if (!string.IsNullOrEmpty(note))
             {
-                var n = new TextBlock
+                col.Children.Add(new TextBlock
                 {
                     Text = note,
-                    Foreground = new SolidColorBrush(Color.FromArgb(190, 200, 208, 220)),
-                    FontSize = 12,
+                    Foreground = new SolidColorBrush(Color.FromArgb(185, 198, 206, 218)),
+                    FontSize = 12.5,
                     TextWrapping = TextWrapping.Wrap,
-                    Margin = new Thickness(0, 0, 0, 4),
-                };
-                grid.Children.Add(n);
-                Grid.SetRow(n, 2);
+                    Margin = new Thickness(0, 5, 0, 0),
+                });
             }
-
-            // row 3: countdown bar (drains over 45s = the auto-close budget)
-            life = new ProgressBar
-            {
-                Height = 4,
-                Width = 60,
-                HorizontalAlignment = HorizontalAlignment.Left,
-                Minimum = 0, Maximum = 45,
-                Value = 45,
-                Foreground = new SolidColorBrush(Color.FromRgb(127, 184, 255)),
-                Background = Brushes.Transparent,
-                BorderThickness = new Thickness(0),
-                Margin = new Thickness(0, 10, 0, 0),
-            };
-            grid.Children.Add(life);
-            Grid.SetRow(life, 3);
-
-            // accent bar on the left edge
-            var accentBar = new Border
-            {
-                Width = 3,
-                CornerRadius = new CornerRadius(2),
-                Background = new SolidColorBrush(Color.FromArgb(110, 127, 184, 255)),
-                HorizontalAlignment = HorizontalAlignment.Left,
-                VerticalAlignment = VerticalAlignment.Stretch,
-                Margin = new Thickness(6, 14, 0, 14),
-            };
-            var cardGrid = new Grid();
-            cardGrid.Children.Add(accentBar);
-            var innerPad = new Grid { Margin = new Thickness(10, 0, 0, 0) };
-            innerPad.Children.Add(grid);
-            cardGrid.Children.Add(innerPad);
-            card.Child = cardGrid;
+            card.Child = col;
 
             var root = new Grid();
             root.Children.Add(card);
@@ -285,10 +238,7 @@ namespace WallpaperMemo
             var fade = new DoubleAnimation { From = 0, To = 1, Duration = TimeSpan.FromMilliseconds(220) };
             card.BeginAnimation(OpacityProperty, fade);
 
-            // countdown 45s
-            var drain = new DoubleAnimation { From = 45, To = 0, Duration = TimeSpan.FromSeconds(45) };
-            life.BeginAnimation(ProgressBar.ValueProperty, drain);
-
+            // 45s auto-close (P12: the visual countdown bar was dropped with the redesign)
             timeout = new DispatcherTimer { Interval = TimeSpan.FromSeconds(45) };
             timeout.Tick += (s, e) => Dismiss();
             timeout.Start();
