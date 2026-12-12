@@ -73,3 +73,11 @@
 - 12-12 17:45 用户反馈：①规则不见了 ②提醒没贴住右下角。
 - 12-12 17:50 修复 ✅ ①规则入口：齿轮菜单补「提醒规则」（RulesPane.OpenManager 改 public + Shell.Rules 字段）；连带修同类坑——RulesPane 构造期绑定的 TodoInput.TextChanged/BtnRules.Click 在 RebuildUi 后全丢、suggestBar 插在已丢弃的旧树上 → 加 Rebind()（boundInput/boundRulesBtn 防重挂），Shell.RebuildUi 调用。②提醒卡定位：RegionOrDefault 默认从「贴主窗正下方」改为「屏幕右下角内缩 16px」（用户原话要求贴右下角；remindRegion 自定义仍优先，当前为 null）。
 - 12-12 17:52 BUILD OK，应用重启（PID 4980）。规则面板实际弹出位置（屏幕右下）等用户实测。
+- 12-12 17:58 【修正 17:30 的错误根因】grep 审计发现 Wallpaper.cs:3 明确注释「True WorkerW parenting deliberately NOT used（Electron 版试过窗口变黑）」→ 贴壁纸模式=普通 top-level 窗口+Topmost:false+120ms 全局光标轮询+InputHitTest 动态 WS_EX_TRANSPARENT 穿透，并非 WorkerW 嵌入。「嵌入导致 WindowChrome 拉伸带失效」的推断作废；拉不动窗口的真实根因=UU远程下 10px 隐形 ResizeBorder 可达性差（handoff 12-11 已记录拖拽通道不稳）+此前无任何不依赖拖拽的尺寸手段。手动 grip 拖拽修复仍成立（两模式通用）。Alt+N 全局热键/托盘/自启注册表/自然语言解析（明天/明早/后天/周几/时段+过期顺延）/拖拽排序（Todos.cs:390）实现站点均确认存在。
+- 12-12 18:20 用户令「全部功能都测一遍」→ 三层回归（注入不可靠环境下的替代方案）：
+- 12-12 18:20 【代码审计】17 个功能实现站点逐项 grep 确认：自然语言提醒/重复顺延/置顶/拖拽排序(Todos.cs:390)/搜索/回收站/本周小结/规则+建议/贴壁纸(非嵌入,动态穿透)/Alt+N 热键/托盘/自启(注册表 Run)/每日备份/原子写/字体缩放/winRect 持久化/皮肤切换 全部存在。
+- 12-12 18:22 【渲染矩阵 5/5 ✅】normal/normal+rebuild/wp-dark+rebuild/提醒卡/猫爪演出 离屏渲染拼图 vision 评审零问题（logs/ft_matrix.png）。渲染矩阵直接抓出并修复 1 个 P0：17:50 引入的 RulesPane.Rebind 重插 suggestBar 未断开旧逻辑父级 → RebuildUi 必抛 InvalidOperationException → 调字体/切皮肤即崩进程（WP:一个元素不能有两个逻辑父级）。修复=重插前 oldParent.Children.Remove；rebuild 渲染 exit=0 验证。
+- 12-12 18:25 【数据层独立测试 14/14 ✅】独立 console（StoreTest.exe，隔离目录 wpf-test/，不碰实跑数据）：序列化往返全字段/原子写无 tmp 残留/每日备份/3 天滚动清理/损坏自愈（corrupt→backup 恢复+Recovery 事件+stderr 日志）/缺文件 fallback/settings 往返 全 PASS。
+- 12-12 18:27 【实跑数据完好】todos.json/rules.json/settings.json JSON 有效；backup 3 天滚动正常（12-10/11/12）；8 条待办（3 pending + 3 回收站 + 2 done）与用户操作记录一致，测试全程未触碰。
+- 12-12 18:27 【性能】冷启动+2s 等待总耗时 2.0s（含 WSL launcher 开销，此前实测启动 0.2s 量级达标）；驻留内存 89MB（目标<80MB 略超，WPF 运行时基线，此前同量级，不算回归）。
+- 【遗留用户实测项】键鼠注入不可靠 → 以下只能你亲自验：添加待办落盘(P13)、拖拽排序手感、搜索过滤、勾选/置顶、设提醒+到点弹出、Alt+N、齿轮各菜单项、抓手拖拽手感、托盘角标数字。测试中已修复：Rebind 崩溃（1 个 P0）。

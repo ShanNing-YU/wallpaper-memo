@@ -66,7 +66,11 @@ namespace WallpaperMemo
             if (boundInput == shell.TodoInput && boundRulesBtn == shell.BtnRules) return;
             boundInput = shell.TodoInput;
             boundRulesBtn = shell.BtnRules;
-            // insert suggestion bar right below the todo input
+            // insert suggestion bar right below the todo input; an element can have only
+            // ONE logical parent in WPF — detach from the previous input's panel first
+            // (RebuildUi crashed here with InvalidOperationException before this fix)
+            var oldParent = LogicalTreeHelper.GetParent(suggestBar) as StackPanel;
+            if (oldParent != null) oldParent.Children.Remove(suggestBar);
             var parent = LogicalTreeHelper.GetParent(shell.TodoInput) as StackPanel;
             if (parent != null)
             {
