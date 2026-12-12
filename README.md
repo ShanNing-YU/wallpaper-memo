@@ -2,7 +2,9 @@
 
 > A local-first desktop memo that lives on your wallpaper — sticky notes, todos and natural-language reminders. A cute cat paw delivers your reminders as paper notes.
 
-一个贴在壁纸上的本地备忘录：便签、待办、自然语言提醒都在桌面上；提醒到点时，一只小猫爪会把写着待办的纸条从屏幕上「递」给你。
+一个贴在壁纸上的本地备忘录（壁纸待办 / 桌面便签 / 壁纸备忘录）：便签、待办、自然语言提醒都在桌面上；提醒到点时，一只小猫爪会把写着待办的纸条从屏幕上「递」给你。
+
+**English**: a desktop todo app and wallpaper widget — sticky notes on your desktop, natural-language reminders, and a cat-paw paper-note delivery. Windows Electron full edition + zero-install WPF lite edition.
 
 纯本地运行，数据只存在你电脑的 `data/` 目录，没有任何网络上报。
 
