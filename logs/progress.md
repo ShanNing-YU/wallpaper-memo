@@ -65,3 +65,8 @@
 - 12-12 17:06 P12 验证 ✅ petrender 离屏渲染 logs/verify_p12_card.png：三行结构、零装饰、严格左对齐，vision 按「整齐工整简洁」评 9.5/10。注意：16:59 首次 petrender 跑了旧 exe（BUILD FAILED 被忽略，Memo.exe 占用文件）——重犯 skill 里「旧二进制假验证」坑，已按 杀进程→编译→渲染 流程重跑。
 - 12-12 17:08 应用已重启（PID 9000，带 P8/P9/P10/P11/P12 全部修复）。BUILD OK×2（Tray.cs 测试提醒入口补编译）。
 - 待用户验收：调字体（P8）、任务栏无按钮+托盘角标（P10）、设置窗大小三档+抓手（P11）、贴壁纸标题栏无按钮（P9）、托盘→测试提醒看新卡（P12）、重新录入待办确认落盘（P13）。全部点头后才 push GitHub。
+- 12-12 17:20 用户反馈三连：①未验收不许传仓库（核实：ahead 6 全在本地，origin/main reflog 空，从未 push）②贴壁纸模式没有关闭按钮（P9 按要求移除后，用户找不到替代出口）③没有配置按钮 ④不能拉伸窗口。
+- 12-12 17:25 根因补充：P11 首轮只加大了抓手+设置窗预设，但贴壁纸嵌入（WorkerW 子窗）下 WindowChrome 隐形拉伸带根本不生效——抓手只是个视觉摆设，没有拖拽处理器。P11 上轮标记完成过早，本轮补真实现。
+- 12-12 17:30 修复 ✅ ①贴壁纸模式标题栏加唯一控件「齿轮」按钮（15px，悬停有提示）→ 弹菜单：设置/测试提醒/切回普通窗口/收起（托盘图标仍在）；普通模式该按钮隐藏（island 已有全套）。②抓手挂手动拖拽缩放（MouseLeftButtonDown 捕获→MouseMove 算 DPI 换算增量改 Width/Height→抬起写 winRect），不再依赖 WindowChrome，普通/贴壁纸两模式通用；gripGrid 打 Tag="interactive" 防穿透判定吞点击（Wallpaper.cs:142 只认 Control/interactive）。③CS0103 PlacementMode 补 Primitives 命名空间（编译失败曾又跑了一次旧 exe，重编后重渲染）。
+- 12-12 17:33 验证 ✅ uirender --skin wp-dark：齿轮出现在标题栏右上、无最小化/关闭、3 条待办正常（logs/verify_gear_wallpaper.png）。拖拽缩放逻辑层验证靠代码审查+编译（UU远程注入测试不可靠，实际手感等用户屏幕验收）。
+- 12-12 17:35 应用已重启（PID 10480，含齿轮+拖拽缩放）。commit 待做。

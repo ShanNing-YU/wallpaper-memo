@@ -300,6 +300,37 @@ public void RebuildUi()
             tbRight.Children.Add(btnClose);
             Grid.SetColumn(tbRight, 1);
             tb.Children.Add(tbRight);
+
+            // P9 follow-up: wallpaper mode keeps ONE quiet control — a gear opening
+            // 设置/测试提醒/切回普通/收起 (user: after the island hid there was no
+            // settings entry at all). Normal mode hides it — the island carries everything.
+            var gearBtn = IconBtn(Icons.Make("gear", Theme.FgDim, 15), "设置 / 测试提醒 / 切回普通窗口");
+            gearBtn.Click += (s, e) =>
+            {
+                var cm = new ContextMenu();
+                var miSet = new MenuItem { Header = "设置" };
+                miSet.Click += (s2, e2) => { try { SettingsWindow.Open(this); } catch { } };
+                cm.Items.Add(miSet);
+                var miTest = new MenuItem { Header = "测试提醒" };
+                miTest.Click += (s2, e2) =>
+                {
+                    try { PetStage.Show(this, "测试提醒", "这是一次测试，做完记得勾掉"); }
+                    catch { Toast("演出失败", 4000); }
+                };
+                cm.Items.Add(miTest);
+                var miMode = new MenuItem { Header = "切回普通窗口" };
+                miMode.Click += (s2, e2) => { if (Wall != null) Wall.Toggle(); };
+                cm.Items.Add(miMode);
+                var miHide = new MenuItem { Header = "收起（托盘图标仍在）" };
+                miHide.Click += (s2, e2) => Hide();
+                cm.Items.Add(miHide);
+                cm.PlacementTarget = gearBtn;
+                cm.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+                cm.IsOpen = true;
+            };
+            gearBtn.Visibility = Skin.IsWallpaper ? Visibility.Visible : Visibility.Collapsed;
+            Grid.SetColumn(gearBtn, 1);
+            tb.Children.Add(gearBtn);
             tbWrap.Child = tb;
             Grid.SetRow(tbWrap, 0);
             grid.Children.Add(tbWrap);
@@ -414,6 +445,48 @@ public void RebuildUi()
                 };
                 gripGrid.Children.Add(dotRow);
             }
+            // P11 round 2: manual drag-resize from the grip — the WindowChrome 10px invisible
+            // band never worked for the WorkerW-embedded wallpaper window (and is fiddly
+            // under remote desktop); direct mouse tracking on the 24px grip works everywhere
+            gripGrid.Tag = "interactive";   // wallpaper click-through must not swallow the grip
+            bool gripDrag = false;
+            double gw0 = 0, gh0 = 0;
+            Point gp0 = new Point(0, 0);
+            gripGrid.MouseLeftButtonDown += (s, e) =>
+            {
+                gripDrag = true;
+                gw0 = ActualWidth; gh0 = ActualHeight;
+                gp0 = PointToScreen(e.GetPosition(this));
+                gripGrid.CaptureMouse();
+                e.Handled = true;
+            };
+            gripGrid.MouseMove += (s, e) =>
+            {
+                if (!gripDrag) return;
+                var p = PointToScreen(e.GetPosition(this));
+                double dpi = 1.0;
+                var src = PresentationSource.FromVisual(this);
+                if (src != null && src.CompositionTarget != null) dpi = src.CompositionTarget.TransformToDevice.M11;
+                if (dpi <= 0) dpi = 1.0;
+                double nw = Math.Max(MinWidth, gw0 + (p.X - gp0.X) / dpi);
+                double nh = Math.Max(MinHeight, gh0 + (p.Y - gp0.Y) / dpi);
+                Width = Math.Min(nw, SystemParameters.WorkArea.Width - 10);
+                Height = Math.Min(nh, SystemParameters.WorkArea.Height - 10);
+            };
+            gripGrid.MouseLeftButtonUp += (s, e) =>
+            {
+                if (!gripDrag) return;
+                gripDrag = false;
+                gripGrid.ReleaseMouseCapture();
+                try
+                {
+                    var st = Store.Read<Settings>("settings.json", new Settings());
+                    st.winRect = new double[] { Left, Top, ActualWidth, ActualHeight };
+                    Store.Write("settings.json", st);
+                }
+                catch { }
+                e.Handled = true;
+            };
             outer.Children.Add(gripGrid);
         }
 

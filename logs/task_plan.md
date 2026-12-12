@@ -35,8 +35,8 @@ VS F5 调试运行或本地编译，全程不碰「外来 exe」。
 
 ## 进度索引
 - 模式：fallback:WPF 重写（spec-kit 不适用）
-- 最新产物：**/mnt/c/Users/YUZQ/AppData/Local/Temp/wpf-dev/**（12-11 实跑工作副本，含 4 个 git 没有的 .cs）；git wpf/ 为旧版已分叉
-- 断点：**项目暂停（2026-12-11 用户拍板）→ 下次从 logs/handoff-下次.md 开工**
+- 最新产物：/mnt/c/Users/YUZQ/AppData/Local/Temp/wpf-dev/（实跑）与 git wpf/ 已在 12-12 P14 收口对齐（commit abfa08f），源码单点风险解除
+- 断点：**12-12 已修完 P8/P9/P10/P11/P12/P14（commit bf03770 + ddd0699，未推送），Memo.exe 已带全部修复重启（PID 9000）；等用户屏幕验收 P8/P9/P10/P11/P12/P13 → 点头后 push GitHub → P5-P7 扫尾**
 - 切回条件：不适用
 
 ## Phases
