@@ -93,3 +93,11 @@ node ui_test.js
 ## 许可证
 
 [MIT](LICENSE)
+
+## 归档登记
+
+| 日期 | 目录/文件 | 原因 | 原引用者 |
+|---|---|---|---|
+| 2026-12-12 | assets/hand_icon.png、assets/paper_icon.png | 猫爪改矢量绘制（Icons.cs）后零引用的孤儿位图 | 无（grep C#/JS 双零） |
+| 2026-12-12 | ui_test.js、data/ui_test_result.json | Electron 退役版的 CDP UI 测试脚本及产物，测试对象已不存在 | 无（仅自引用） |
+| 2026-12-12 | data/main.log、data/pet.log、data/renderer.log | Electron 退役日志（12-10 后不再写入，WPF 版零引用） | main.js（Electron 版） |

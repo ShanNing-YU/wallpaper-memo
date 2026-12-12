@@ -102,3 +102,7 @@
 - 12-12 20:25 【弹窗定位统一】根因实证：CenterScreen+Loaded 定位会被 WPF CenterScreen 在布局完成时覆盖回居中（规则/回收站/小结三窗实锤：UIA 实测 1144=正中；设置窗因 Manual 而生效 1584）。修法：Shell.PlaceBeside(Window) 公共方法（PointFromScreen 反推主窗屏幕 DIP 坐标，NaN/DPI 免疫，右侧优先左侧兜底 WorkArea 钳制），规则/设置/回收站/本周小结四窗全部改 Manual+PlaceBeside。UIA 实测：规则/设置/贴壁纸模式开规则窗全部精确落在主窗旁（1668,189 = 主窗 2076 左侧 -400-8）。
 - 12-12 20:30 【滑条初值「bug」撤销】实证：uiScale=1.3 时设置窗字体滑条正确显示 1.3（透明度 1.0 同理）。早前读到的 1 是当时 settings 真实值（历史状态），Ui.V 加载链正常，非 bug。
 - 12-12 20:30 BUILD OK + uirender 回归过 + 应用重启（普通模式=用户原状态）。测试脚本/截图已清。
+- 12-12 20:45 用户令「测试弹窗可以隐藏了，其他整个项目再完整检查一遍，清理垃圾代码」→
+- 12-12 20:50 【测试提醒入口三处全删】①岛按钮 BtnTest（含 pet-error.log 写入逻辑）②齿轮菜单 miTest（菜单 4→3 项，tooltip 改「规则 / 切回普通窗口」）③托盘菜单「测试提醒」项。PetStage.Show 保留（真实提醒 Remind.cs:187 + 设置窗提醒位置试演 PetStage.cs:311）。
+- 12-12 20:55 【全项目完整检查】①方法级死码审计（41 定义交叉比对）：0 候选（上轮已清干净）②字段级死码审计：0 ③notes.json 死引用 3 处删除（Data.cs 自愈清单+Tray.cs 导出/导入清单；notes 功能 12-07 已删、实跑与 Electron 侧均无此文件）④孤儿资产归档 _archive/orphan-assets-20261212/：hand_icon.png/paper_icon.png（猫爪矢量化的遗留位图）、ui_test.js+ui_test_result.json（Electron 退役版 CDP 测试脚本）、main/pet/renderer.log（Electron 退役日志）；README 归档登记已追加 ⑤wrapup_audit：[1] 1 项=backup 滚动备份（人工否决）、[2]-[5] 全 0。
+- 12-12 21:00 BUILD OK + uirender 回归过 + UIA 实测：岛按钮 9→8（无测试提醒）、齿轮菜单 3 项（提醒规则/切回普通窗口/收起）、应用重启 PID 14368（普通模式=用户原状态）。

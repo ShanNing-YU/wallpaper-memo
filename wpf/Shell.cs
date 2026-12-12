@@ -19,7 +19,7 @@ namespace WallpaperMemo
         public TextBlock DoneHead;
         public Button WeekBar;
         public Button BtnTrash;
-        public Button BtnMode, BtnRules, BtnSettings, BtnTest;
+        public Button BtnMode, BtnRules, BtnSettings;
         public Border Root;
         public Border ToastHost;
         public TextBlock ToastText;
@@ -294,23 +294,12 @@ namespace WallpaperMemo
             BtnMode.Click += (s, e) => { if (Wall != null) Wall.Toggle(); };   // inside BuildUi: survives skin rebuilds
             BtnRules = IconBtn(Icons.Make("bolt", Theme.FgDim), "提醒规则");
             BtnSettings = IconBtn(Icons.Make("gear", Theme.FgDim), "设置");
-            BtnTest = IconBtn(Icons.Make("bell", Theme.FgDim), "测试提醒（当场看猫爪送信）");
             // bindings INSIDE BuildUi: RebuildUi recreates buttons, constructor-time
             // handlers would be lost after every skin switch (same bug as BtnMode)
             BtnSettings.Click += (s2, e2) => SettingsWindow.Open(this);
-            BtnTest.Click += (s2, e2) =>
-            {
-                try { PetStage.Show(this, "测试提醒", "这是一次测试，做完记得勾掉"); }
-                catch (Exception err)
-                {
-                    try { System.IO.File.WriteAllText(System.IO.Path.Combine(Shell.DataLogDir(), "pet-error.log"), DateTime.Now + "\r\n" + err); } catch { }
-                    Toast("演出失败：" + err.Message, 5000);
-                }
-            };
             islandRow.Children.Add(BtnMode);
             islandRow.Children.Add(BtnRules);
             islandRow.Children.Add(BtnSettings);
-            islandRow.Children.Add(BtnTest);
             island.Child = islandRow;
             tbLeft.Children.Add(island);
             Grid.SetColumn(tbLeft, 0);
@@ -327,22 +316,16 @@ namespace WallpaperMemo
             tb.Children.Add(tbRight);
 
             // P9 follow-up: wallpaper mode keeps ONE quiet control — a gear opening
-            // 规则/测试提醒/切回普通/收起. Normal mode hides it — the island carries everything.
-            // 2026-12-12 user: wallpaper mode needs no drag-resize and no settings entry.
-            var gearBtn = IconBtn(Icons.Make("gear", Theme.FgDim, 15), "规则 / 测试提醒 / 切回普通窗口");
+            // 规则/切回普通/收起. Normal mode hides it — the island carries everything.
+            // 2026-12-12 user: wallpaper mode needs no drag-resize and no settings entry;
+            // test-reminder entry dropped everywhere (real reminders still come via Remind.cs).
+            var gearBtn = IconBtn(Icons.Make("gear", Theme.FgDim, 15), "规则 / 切回普通窗口");
             gearBtn.Click += (s, e) =>
             {
                 var cm = new ContextMenu();
                 var miRules = new MenuItem { Header = "提醒规则" };
                 miRules.Click += (s2, e2) => { try { Rules.OpenManager(); } catch { } };
                 cm.Items.Add(miRules);
-                var miTest = new MenuItem { Header = "测试提醒" };
-                miTest.Click += (s2, e2) =>
-                {
-                    try { PetStage.Show(this, "测试提醒", "这是一次测试，做完记得勾掉"); }
-                    catch { Toast("演出失败", 4000); }
-                };
-                cm.Items.Add(miTest);
                 var miMode = new MenuItem { Header = "切回普通窗口" };
                 miMode.Click += (s2, e2) => { if (Wall != null) Wall.Toggle(); };
                 cm.Items.Add(miMode);

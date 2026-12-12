@@ -42,11 +42,6 @@ namespace WallpaperMemo
             var petItem = new WF.ToolStripMenuItem("平时也显示猫爪（未实现，Phase 8）");
             petItem.Enabled = false;
             menu.Items.Add(petItem);
-            menu.Items.Add("测试提醒", null, (s, e) =>
-            {
-                try { PetStage.Show(shell, "测试提醒", "这是一次测试，做完记得勾掉"); }
-                catch { }
-            });
             menu.Items.Add("设置", null, (s, e) =>
             {
                 ShowMain();
@@ -384,7 +379,7 @@ namespace WallpaperMemo
             try
             {
                 Directory.CreateDirectory(dir);
-                foreach (var f in new[] { "notes.json", "todos.json", "rules.json", "settings.json" })
+                foreach (var f in new[] { "todos.json", "rules.json", "settings.json" })
                 {
                     var src = Path.Combine(Store.DataDir, f);
                     if (File.Exists(src)) File.Copy(src, Path.Combine(dir, f), true);
@@ -402,7 +397,7 @@ namespace WallpaperMemo
             bool any = false;
             try
             {
-                foreach (var f in new[] { "notes.json", "todos.json", "rules.json", "settings.json" })
+                foreach (var f in new[] { "todos.json", "rules.json", "settings.json" })
                 {
                     var sf = Path.Combine(src, f);
                     if (!File.Exists(sf)) continue;

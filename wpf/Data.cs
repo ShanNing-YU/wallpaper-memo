@@ -150,7 +150,7 @@ namespace WallpaperMemo
                 if (!Directory.Exists(dayDir))
                 {
                     Directory.CreateDirectory(dayDir);
-                    foreach (var f in new[] { "todos.json", "notes.json", "rules.json", "settings.json" })
+                    foreach (var f in new[] { "todos.json", "rules.json", "settings.json" })
                     {
                         var src = PathOf(f);
                         if (!File.Exists(src)) continue;
