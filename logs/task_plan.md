@@ -36,7 +36,7 @@ VS F5 调试运行或本地编译，全程不碰「外来 exe」。
 ## 进度索引
 - 模式：fallback:WPF 重写（spec-kit 不适用）
 - 最新产物：/mnt/c/Users/YUZQ/AppData/Local/Temp/wpf-dev/（实跑）与 git wpf/ 已在 12-12 P14 收口对齐（commit abfa08f），源码单点风险解除
-- 断点：**12-12 全部回归通过（UIA 全按钮 + 真实端到端 + 死码清理 170 行，已推送（16 commits 至 3137179））；P13 交互手感 + P12 设置窗滑条初值 bug 待修；已推送；后续 → P5-P7 扫尾（P6 猫爪常驻 / P7 单例唤醒）**
+- 断点：**项目收官（12-12）：已推送 GitHub（master=9b4ab2a 后续含 docs/logs 提交），双 tag 区分主版本/极简版；挂起 P5/P6/P7 按极简版定位暂不做，重新开工入口=本文件+logs/handoff-下次.md**
 - 切回条件：不适用
 
 ## Phases
