@@ -383,6 +383,17 @@ namespace WallpaperMemo
                     time.Children.Add(TimeChip("完 " + Fmt(t.doneAt.Value)));
             }
 
+            // 2026-12-16 user: readability on ANY wallpaper — soft glow behind the card
+            // content (dark skin -> black glow behind white text; light skin -> white glow)
+            if (Skin.IsWallpaper)
+            {
+                card.Effect = new System.Windows.Media.Effects.DropShadowEffect
+                {
+                    BlurRadius = 7, ShadowDepth = 0, Opacity = 0.55,
+                    Color = Skin.Current == "wp-light" ? Colors.White : Colors.Black,
+                };
+            }
+
             // hover: lift card bg + reveal actions (property triggers can't live on element.Triggers; events used)
             card.MouseEnter += (s, e) => { card.Background = Theme.CardHotBrush; actions.Visibility = Visibility.Visible; };
             card.MouseLeave += (s, e) => { card.Background = Theme.CardBrush; actions.Visibility = Visibility.Collapsed; };

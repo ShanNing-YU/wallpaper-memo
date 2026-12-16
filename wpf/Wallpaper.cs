@@ -97,8 +97,11 @@ namespace WallpaperMemo
             {
                 shell.Topmost = false;
                 // full-blend skin (pet.html/README "贴桌面完全融合"): no frame, no shadow,
-                // no panel tint - controls float on the wallpaper with faint fills
-                Skin.Current = WallpaperMode.IsWallpaperBright() ? "wp-light" : "wp-dark";
+                // no panel tint - controls float on the wallpaper with faint fills.
+                // 2026-12-16 user: skin picked by the luminance UNDER THE WINDOW, not the
+                // whole-wallpaper average — a light patch behind the memo must get the
+                // light skin even on an overall dark wallpaper.
+                Skin.Current = IsWindowRegionBright(shell) ? "wp-light" : "wp-dark";
                 shell.Toast("已贴上壁纸：只显示待办（Alt+N 恢复普通窗口）");
             }
             else
@@ -177,8 +180,66 @@ namespace WallpaperMemo
         }
 
         // ---- wallpaper palette adaptation (port of kmeansMainColor + hsl blend) ----
-        // true when the current desktop wallpaper reads as bright (drives paw line color:
-        // light wallpaper -> dark warm lines, dark wallpaper -> warm white lines)
+
+        // 2026-12-16: skin decision by the wallpaper region BEHIND the memo window
+        public static bool IsWindowRegionBright(Window w)
+        {
+            try
+            {
+                if (w == null || double.IsNaN(w.Left) || double.IsNaN(w.Top)) return IsWallpaperBright();
+                double ww = w.ActualWidth > 0 ? w.ActualWidth : w.Width;
+                double wh = w.ActualHeight > 0 ? w.ActualHeight : w.Height;
+                return IsWallpaperBright(new Rect(w.Left, w.Top, ww, wh));
+            }
+            catch { return IsWallpaperBright(); }
+        }
+
+        // true when the GIVEN wallpaper region (window DIP rect, mapped onto the wallpaper
+        // image proportionally to the virtual screen) reads as bright
+        public static bool IsWallpaperBright(Rect regionDip)
+        {
+            try
+            {
+                var path = ReadWallpaperPath();
+                if (path == null || !System.IO.File.Exists(path)) return false;
+                double vw = SystemParameters.VirtualScreenWidth, vh = SystemParameters.VirtualScreenHeight;
+                if (vw <= 0 || vh <= 0) return IsWallpaperBright();
+                using (var fs = new System.IO.FileStream(path, System.IO.FileMode.Open, System.IO.FileAccess.Read))
+                {
+                    var src = System.Windows.Media.Imaging.BitmapFrame.Create(fs);
+                    double vx = SystemParameters.VirtualScreenLeft, vy = SystemParameters.VirtualScreenTop;
+                    double u0 = Math.Max(0, Math.Min(1, (regionDip.X - vx) / vw));
+                    double v0 = Math.Max(0, Math.Min(1, (regionDip.Y - vy) / vh));
+                    double u1 = Math.Max(0, Math.Min(1, (regionDip.X + regionDip.Width - vx) / vw));
+                    double v1 = Math.Max(0, Math.Min(1, (regionDip.Y + regionDip.Height - vy) / vh));
+                    int px0 = (int)(u0 * src.PixelWidth), py0 = (int)(v0 * src.PixelHeight);
+                    int pw = Math.Max(1, (int)((u1 - u0) * src.PixelWidth));
+                    int ph = Math.Max(1, (int)((v1 - v0) * src.PixelHeight));
+                    pw = Math.Min(pw, src.PixelWidth - px0);
+                    ph = Math.Min(ph, src.PixelHeight - py0);
+                    if (pw < 1 || ph < 1) return IsWallpaperBright();
+                    var crop = new System.Windows.Media.Imaging.CroppedBitmap(src,
+                        new Int32Rect(px0, py0, pw, ph));
+                    var small = new System.Windows.Media.Imaging.TransformedBitmap(crop,
+                        new System.Windows.Media.ScaleTransform(16.0 / pw, 10.0 / ph));
+                    var pf = System.Windows.Media.PixelFormats.Bgr32;
+                    var conv = new System.Windows.Media.Imaging.FormatConvertedBitmap(small, pf, null, 0);
+                    int stride = 16 * 4;
+                    var px = new byte[stride * 10];
+                    conv.CopyPixels(px, stride, 0);
+                    double lum = 0; int n = 0;
+                    for (int i = 0; i < px.Length; i += 4)
+                    {
+                        lum += 0.299 * px[i + 2] + 0.587 * px[i + 1] + 0.114 * px[i];
+                        n++;
+                    }
+                    return n > 0 && lum / n > 140;
+                }
+            }
+            catch { return IsWallpaperBright(); }
+        }
+
+        // whole-image average (kept for the paw animation line color + fallback)
         public static bool IsWallpaperBright()
         {
             try

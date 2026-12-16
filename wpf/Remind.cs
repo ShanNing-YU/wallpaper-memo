@@ -198,8 +198,9 @@ namespace WallpaperMemo
             }
         }
 
-        // port of nextRepeatTime: keep hh:mm:ss, roll days
-        static long NextRepeat(long fromMs, string repeat, long everyMin)
+        // port of nextRepeatTime: keep hh:mm:ss, roll days (public: RemindEditor anchors a
+        // future time the moment a repeat mode is picked, so the scanner actually fires)
+        public static long NextRepeat(long fromMs, string repeat, long everyMin)
         {
             var d = NaturalTime.FromEpoch(fromMs);
             if (repeat == "every" && everyMin > 0) return NaturalTime.Epoch(d.AddMinutes(everyMin));
@@ -265,6 +266,8 @@ namespace WallpaperMemo
             };
 var root = new StackPanel { Margin = new Thickness(14) };
 
+            TextBox input = null;   // custom datetime field, created below (repeat handler updates it)
+
             var quick = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) };
             long nowMs = Store.Now();
             var now = DateTime.Now;
@@ -310,7 +313,26 @@ var root = new StackPanel { Margin = new Thickness(14) };
                         t.repeat = pick.Length == 0 ? null : pick;
                         if (t.repeat == "every" && t.repeatEveryMin <= 0) t.repeatEveryMin = 30;
                         RepeatEveryMin = t.repeatEveryMin;
+                        // 2026-12-16 user bug: picking a repeat without a TIME left remindAt
+                        // null -> the scanner never fired and the chip stayed "+ 设提醒".
+                        // A repeat needs a future anchor: default to tomorrow 09:00, roll an
+                        // already-past anchor forward to the next cycle.
+                        if (t.repeat != null && (t.remindAt == null || t.remindAt <= 0))
+                        {
+                            var d0 = DateTime.Now.Date.AddDays(1).AddHours(9);
+                            t.remindAt = NaturalTime.Epoch(d0);
+                            shell.Toast("每天提醒已设：" + d0.Month + "/" + d0.Day + " " + d0.ToString("HH:mm") + " 起（下方可改时间）", 4000);
+                        }
+                        else if (t.repeat != null && t.remindAt <= Store.Now())
+                        {
+                            long next = t.remindAt.Value, nwm = Store.Now(); int guard = 0;
+                            while (next <= nwm && guard++ < 100000)
+                                next = ReminderScanner.NextRepeat(next, t.repeat, t.repeatEveryMin > 0 ? t.repeatEveryMin : 30);
+                            if (next > 0) t.remindAt = next;
+                        }
                         repBtn.Content = RepeatLabel(t.repeat);
+                        if (input != null && t.remindAt != null && t.remindAt > 0)
+                            input.Text = NaturalTime.FromEpoch(t.remindAt.Value).ToString("yyyy-MM-dd HH:mm");
                         pane.SaveAndRender();
                     };
                     menu.Items.Add(mi);
@@ -352,14 +374,14 @@ var root = new StackPanel { Margin = new Thickness(14) };
 
             // custom datetime
             var customRow = new StackPanel { Orientation = Orientation.Horizontal };
-            var input = new TextBox
+            input = new TextBox
             {
                 Width = 170,
                 FontSize = 12,
                 Padding = new Thickness(6, 5, 6, 5),
                 Text = (t.remindAt != null && t.remindAt > 0)
                     ? NaturalTime.FromEpoch(t.remindAt.Value).ToString("yyyy-MM-dd HH:mm")
-                    : "2026-12-11 15:00",
+                    : DateTime.Now.Date.AddDays(1).AddHours(9).ToString("yyyy-MM-dd HH:mm"),   // was a hardcoded stale date
             };
             var ok = new Button
             {

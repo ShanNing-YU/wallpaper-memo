@@ -444,6 +444,12 @@ namespace WallpaperMemo
                 DoneHead.Visibility = Visibility.Collapsed;
                 tbWrap.Visibility = Visibility.Collapsed;   // title strip + gear escape included
                 grid.RowDefinitions[0].Height = new GridLength(0);
+                // same readability glow as the todo cards (2026-12-16)
+                TodoInput.Effect = new System.Windows.Media.Effects.DropShadowEffect
+                {
+                    BlurRadius = 7, ShadowDepth = 0, Opacity = 0.55,
+                    Color = Skin.Current == "wp-light" ? Colors.White : Colors.Black,
+                };
             }
 
             // ---- visible resize grip at the bottom-right corner (P11: enlarged 16->24 so

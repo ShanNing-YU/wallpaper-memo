@@ -16,3 +16,11 @@
 - [2026-12-16 17:42] 终检②: 最终编译 BUILD OK + 探针矩阵复跑全过(normal 0.75/0.5 分层、wp-dark 其余全藏+0.75、rebuild 同、icon PNG 1055B) — ✅
 - [2026-12-16 17:43] wrapup 审计: [2b]/[3]/[4]/[5] 全 0；[1] 唯一项 wpf/data/backup=应用自管滚动备份(DailyBackup 保留3天)否决清理；[7] 待完结标记 — ✅
 - [2026-12-16 17:44] .gitignore 补 wpf/Memo.exe 与 .codegraph/（构建产物不入库） — ✅
+- [2026-12-16 17:50] push 验证: origin/master = HEAD = 1d4f42a（2 个提交上远端，无领先） — ✅
+- [2026-12-16 17:53] Release 勘误: v1.0.0-wpf-lite 误挂的 Electron 双附件已删（v0.2.2-electron 自有附件核对无损）、Memo.exe 已传、说明已更新 — ✅
+- [2026-12-16 18:05] 用户实测反馈 3 问题: ①每天提醒设不上(选重复无时间锚点,扫描器永不触发,角标停在+设提醒) ②淡色壁纸看不清(皮肤按整图均亮选,窗口底下局部淡色误判) ③托盘菜单残留「猫爪未实现」项 — ✅
+- [2026-12-16 18:12] 修①: Remind.cs 选重复模式自动补未来锚点(默认明天09:00+Toast), 已过期锚点按 NextRepeat 顺延, 自定义输入框同步显示, 预填的过期硬编码日期改明天09:00; ReminderScanner.NextRepeat 转 public — ✅
+- [2026-12-16 18:13] 修②: Wallpaper.cs 新增 IsWindowRegionBright/IsWallpaperBright(Rect)——按窗口底下壁纸区域(虚拟屏比例映射)取亮度选皮肤; Todos.cs 卡片+Shell.cs 输入框加自适应光晕(wp-dark黑晕/wp-light白晕, BlurRadius7 Depth0) — ✅
+- [2026-12-16 18:14] 修③: Tray.cs 删除「平时也显示猫爪（未实现）」菜单项 — ✅
+- [2026-12-16 18:16] 编译 BUILD OK + 探针复跑过 + 图标渲染过; 实机冒烟 pid 14464/86.9MB/无崩溃; 临时文件清理 — ✅
+- [2026-12-16 18:17] 本地 commit（不 push，等用户复测①②③） — ✅

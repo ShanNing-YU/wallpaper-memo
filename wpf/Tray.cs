@@ -46,9 +46,6 @@ namespace WallpaperMemo
             {
                 try { shell.Wall.Toggle(); } catch (Exception err) { System.Windows.MessageBox.Show(err.Message); }
             });
-            var petItem = new WF.ToolStripMenuItem("平时也显示猫爪（未实现，Phase 8）");
-            petItem.Enabled = false;
-            menu.Items.Add(petItem);
             menu.Items.Add("设置", null, (s, e) =>
             {
                 ShowMain();
