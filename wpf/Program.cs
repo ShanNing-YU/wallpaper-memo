@@ -52,9 +52,37 @@ namespace WallpaperMemo
                 UIRenderWindow.TriggerRebuild = Array.IndexOf(args, "--rebuild") >= 0;
                 int si = Array.IndexOf(args, "--skin");
                 if (si >= 0 && si + 1 < args.Length) Skin.Current = args[si + 1];
+                int pi = Array.IndexOf(args, "--probe");
+                if (pi >= 0 && pi + 1 < args.Length) UIRenderWindow.ProbePath = args[pi + 1];
+                int oi = Array.IndexOf(args, "--opacity");
+                if (oi >= 0 && oi + 1 < args.Length)
+                {
+                    double ov;
+                    if (double.TryParse(args[oi + 1], out ov)) UIRenderWindow.ProbeOpacity = ov;
+                }
                 var app = new Application();
                 app.Run(new UIRenderWindow());
                 return;
+            }
+            // --iconrender <out.png> [count]: render the real tray badge icon to PNG (no UI)
+            if (args != null && args.Length > 0 && args[0] == "--iconrender")
+            {
+                try
+                {
+                    int count2 = args.Length > 2 ? int.Parse(args[2]) : (args.Length > 1 ? int.Parse(args[1]) : 0);
+                    using (var ic = TrayService.MakeBadgeIcon(count2))
+                    using (var bmp2 = ic.ToBitmap())
+                    {
+                        bmp2.Save(args[1], System.Drawing.Imaging.ImageFormat.Png);
+                    }
+                    Environment.Exit(0);
+                }
+                catch (Exception err2)
+                {
+                    System.IO.File.WriteAllText(
+                        System.IO.Path.Combine(Shell.DataLogDir(), "iconrender-error.log"), err2.ToString());
+                    Environment.Exit(1);
+                }
             }
             // single instance: another running copy just brings its window up
             bool isNew;
@@ -265,6 +293,8 @@ namespace WallpaperMemo
     public class UIRenderWindow : Window
     {
         public static bool TriggerRebuild;   // --rebuild: exercise RebuildUi before rendering (P8 check)
+        public static string ProbePath;      // --probe <file>: dump element opacity/visibility state
+        public static double ProbeOpacity;   // --opacity <v>: apply like the settings slider, then probe
         protected override void OnSourceInitialized(EventArgs e)
         {
             base.OnSourceInitialized(e);
@@ -273,6 +303,22 @@ namespace WallpaperMemo
                 var shell = new Shell();
                 shell.Pane.Reload();
                 if (TriggerRebuild) shell.RebuildUi();   // same path the font slider debounce takes
+                if (ProbeOpacity > 0) { Skin.UserOpacity = ProbeOpacity; shell.ApplyOpacity(); }
+                if (ProbePath != null)
+                {
+                    var sb2 = new System.Text.StringBuilder();
+                    sb2.AppendLine("skin=" + Skin.Current);
+                    sb2.AppendLine("userOpacity=" + Skin.UserOpacity.ToString("0.##"));
+                    sb2.AppendLine("keyOpacity=" + Skin.KeyOpacity.ToString("0.##"));
+                    sb2.AppendLine("search.vis=" + shell.SearchBox.Visibility + " op=" + shell.SearchBox.Opacity.ToString("0.##"));
+                    sb2.AppendLine("input.vis=" + shell.TodoInput.Visibility + " op=" + shell.TodoInput.Opacity.ToString("0.##"));
+                    sb2.AppendLine("pendingList.op=" + shell.TodoListPane.Opacity.ToString("0.##"));
+                    sb2.AppendLine("doneHead.vis=" + shell.DoneHead.Visibility);
+                    sb2.AppendLine("week.vis=" + shell.WeekBar.Visibility);
+                    sb2.AppendLine("grip.vis=" + shell.GripGrid.Visibility);
+                    sb2.AppendLine("titlebar.vis=" + (shell.TitleBarWrap != null ? shell.TitleBarWrap.Visibility.ToString() : "null"));
+                    System.IO.File.WriteAllText(ProbePath, sb2.ToString());
+                }
                 var root = shell.Root;
                 var shadow = root.Effect;
                 root.Effect = null;   // software renderer chokes on the big blur

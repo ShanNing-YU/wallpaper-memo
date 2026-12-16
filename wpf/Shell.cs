@@ -20,6 +20,9 @@ namespace WallpaperMemo
         public Button WeekBar;
         public Button BtnTrash;
         public Button BtnMode, BtnRules, BtnSettings;
+        public Border TitleBarWrap;    // title bar host (opacity target)
+        public Button GearBtn;         // wallpaper gear (collapsed since 2026-12-16: deskmode=todos+input only)
+        public Grid GripGrid;          // resize grip (opacity target)
         public Border Root;
         public Border ToastHost;
         public TextBlock ToastText;
@@ -133,6 +136,9 @@ namespace WallpaperMemo
                 Left = SystemParameters.WorkArea.Width - 430;
                 Top = SystemParameters.WorkArea.Height - 640;
             }
+            // restore user opacity (2026-12-16: per-element fades, see ApplyOpacity)
+            if (stR != null && stR.opacity > 0)
+                Skin.UserOpacity = Math.Max(0.5, Math.Min(1.0, stR.opacity));
             BuildUi();
             // drag by any non-interactive area of the title bar
             MouseLeftButtonDown += (s, e) => { if (e.ButtonState == MouseButtonState.Pressed && Wall.Mode != "wallpaper") try { DragMove(); } catch { } };  // pinned = not draggable
@@ -195,18 +201,23 @@ namespace WallpaperMemo
             reconcile.Start();
         }
 
-        // Alt+N in wallpaper mode: mini = search/week/trash/done hidden, keep input + pending list
-        bool miniMode;
-        public void ToggleMini()
+        // 2026-12-16 user: per-element opacity. General areas follow the slider 1:1;
+        // the todo list + input box are the KEY surfaces and sit at half the transparency
+        // (Skin.KeyOpacity) so they never get too faint — text inside inherits the same.
+        public void ApplyOpacity()
         {
-            miniMode = !miniMode;
-            var vis = miniMode ? Visibility.Collapsed : Visibility.Visible;
-            SearchBox.Visibility = vis;
-            WeekBar.Visibility = vis;
-            BtnTrash.Visibility = vis;
-            DoneHead.Visibility = vis;
-            if (DoneListPane.Visibility == Visibility.Collapsed) DoneListPane.Visibility = vis;
-            Toast(miniMode ? "已收起，只显示待办（Alt+N 展开）" : "完整功能已展开（Alt+N 收起）");
+            double v = Skin.UserOpacity, kv = Skin.KeyOpacity;
+            if (Root != null) { Root.Background = Skin.PanelBg; Root.BorderBrush = Skin.PanelBorder; }
+            if (TitleBarWrap != null) TitleBarWrap.Opacity = v;
+            if (SearchBox != null) SearchBox.Opacity = v;
+            if (WeekBar != null) WeekBar.Opacity = v;
+            if (BtnTrash != null) BtnTrash.Opacity = v;
+            if (DoneHead != null) DoneHead.Opacity = v;
+            if (DoneListPane != null) DoneListPane.Opacity = v;
+            if (GearBtn != null) GearBtn.Opacity = v;
+            if (GripGrid != null) GripGrid.Opacity = v;
+            if (TodoInput != null) TodoInput.Opacity = kv;
+            if (TodoListPane != null) TodoListPane.Opacity = kv;
         }
 
         public static string DataLogDir()
@@ -337,9 +348,11 @@ namespace WallpaperMemo
                 cm.IsOpen = true;
             };
             gearBtn.Visibility = Skin.IsWallpaper ? Visibility.Visible : Visibility.Collapsed;
+            GearBtn = gearBtn;
             Grid.SetColumn(gearBtn, 1);
             tb.Children.Add(gearBtn);
             tbWrap.Child = tb;
+            TitleBarWrap = tbWrap;
             Grid.SetRow(tbWrap, 0);
             grid.Children.Add(tbWrap);
 
@@ -416,17 +429,21 @@ namespace WallpaperMemo
             scroll.Content = listHost;
             side.Children.Add(scroll);
 
-            // ---- wallpaper mode = todo-only: hide everything that is not todo-related ----
-            // (title text, function island, weekly stats, recycle entry; switch back via tray menu)
+            // ---- wallpaper mode = todo-only (2026-12-12 + tightened 2026-12-16) ----
+            // everything except the input box and the pending list is hidden — search,
+            // done section, title strip and the P9 gear escape included. Escape routes:
+            // Alt+N (restore normal window) and the tray menu.
             if (Skin.IsWallpaper)
             {
                 tbLeft.Visibility = Visibility.Collapsed;
                 island.Visibility = Visibility.Collapsed;
                 WeekBar.Visibility = Visibility.Collapsed;
                 BtnTrash.Visibility = Visibility.Collapsed;
-                tbRight.Visibility = Visibility.Collapsed;   // P9: 贴桌面不留缩小/关闭按钮（退出走托盘菜单）
-                // reclaim the title bar row so the list starts at the very top
-                grid.RowDefinitions[0].Height = new GridLength(30);
+                tbRight.Visibility = Visibility.Collapsed;
+                SearchBox.Visibility = Visibility.Collapsed;
+                DoneHead.Visibility = Visibility.Collapsed;
+                tbWrap.Visibility = Visibility.Collapsed;   // title strip + gear escape included
+                grid.RowDefinitions[0].Height = new GridLength(0);
             }
 
             // ---- visible resize grip at the bottom-right corner (P11: enlarged 16->24 so
@@ -498,6 +515,8 @@ namespace WallpaperMemo
                 e.Handled = true;
             };
             outer.Children.Add(gripGrid);
+            GripGrid = gripGrid;
+            ApplyOpacity();   // single source: per-element opacity for the freshly built tree
         }
 
         // bottom overlay toast (created before the main grid so it can overlay it)

@@ -72,7 +72,7 @@ namespace WallpaperMemo
             const int WM_HOTKEY = 0x0312;
             if (msg == WM_HOTKEY && wParam.ToInt32() == 1)
             {
-                ToggleMini();
+                RestoreNormal();   // 2026-12-16 user: Alt+N restores the normal window
                 handled = true;
             }
             return IntPtr.Zero;
@@ -90,7 +90,8 @@ namespace WallpaperMemo
             Store.Write("settings.json", st);
 
             bool wp = m == "wallpaper";
-            shell.Opacity = 1;
+            // (shell.Opacity reset removed 2026-12-16: the window Opacity is never used
+            // anymore — per-element fades live in Skin.UserOpacity / Shell.ApplyOpacity)
             shell.ShowInTaskbar = !wp;   // P10: 贴壁纸模式任务栏不留应用按钮，只留托盘图标
             if (wp)
             {
@@ -98,7 +99,7 @@ namespace WallpaperMemo
                 // full-blend skin (pet.html/README "贴桌面完全融合"): no frame, no shadow,
                 // no panel tint - controls float on the wallpaper with faint fills
                 Skin.Current = WallpaperMode.IsWallpaperBright() ? "wp-light" : "wp-dark";
-                shell.Toast("已贴上壁纸：完全融入（Alt+N 切换极简）");
+                shell.Toast("已贴上壁纸：只显示待办（Alt+N 恢复普通窗口）");
             }
             else
             {
@@ -112,11 +113,26 @@ namespace WallpaperMemo
                    : Theme.FgDim);
         }
 
-        // Alt+N: toggle mini mode (hide search/week/trash, keep input + list)
-        void ToggleMini()
+        // Alt+N (2026-12-16 user): bring the window back to its NORMAL state — not just
+        // summon it. In wallpaper mode that means leaving wallpaper mode entirely
+        // (full chrome, taskbar button, all controls); in normal mode it surfaces a
+        // tray-hidden window.
+        void RestoreNormal()
         {
-            if (mode != "wallpaper") { shell.Toast("快捷键在贴壁纸模式下生效"); return; }
-            shell.ToggleMini();
+            if (mode == "wallpaper")
+            {
+                SetMode("normal");
+                try { shell.Activate(); } catch { }
+            }
+            else
+            {
+                try
+                {
+                    if (!shell.IsVisible) { shell.Show(); shell.WindowState = WindowState.Normal; }
+                    shell.Activate();
+                }
+                catch { }
+            }
         }
 
         // dynamic click-through: poll the GLOBAL cursor (works even while transparent),

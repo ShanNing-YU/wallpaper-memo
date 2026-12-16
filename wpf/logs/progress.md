@@ -1,0 +1,13 @@
+- [2026-12-16 16:41] Step 5-8: 读码完成（Skin/Theme/Icons/Extras/Data/Tray/Wallpaper/Todos/Rules/build.bat）— ✅
+- [2026-12-16 16:43] findings 更新: 透明度现状=shell.Opacity 整窗拖灰(重启不恢复)；Alt+N 现状=仅贴桌面切极简；尾巴(贴边弹窗/关闭设置按钮/缩放)12-12已修 — ✅
+- [2026-12-16 16:47] Phase 2: Skin.cs 加 UserOpacity/KeyOpacity + PanelBg/Border 按滑条缩放 — ✅
+- [2026-12-16 16:50] Phase 2/3: Shell.cs 加字段(TitleBarWrap/GearBtn/GripGrid)+ApplyOpacity+启动恢复透明度；贴桌面加藏 SearchBox/DoneHead/标题条(行高0)；删 ToggleMini — ✅
+- [2026-12-16 16:52] 修复自伤: 误删 gripGrid.MouseLeftButtonDown 绑定行，已原样恢复并核对 — ✅
+- [2026-12-16 16:54] Phase 3: Wallpaper.cs Alt+N→RestoreNormal(贴桌面=切回普通+激活; 普通=唤回托盘隐藏窗)；SetMode 删整窗 Opacity 重置 — ✅
+- [2026-12-16 16:58] Phase 4: Tray.cs 托盘重绘(奶白便签纸+蓝头行+两墨行+白圈红角标)；右键菜单首项=未完成待办 N 条(开菜单即刷新)；滑条改走 ApplyOpacity — ✅
+- [2026-12-16 17:01] Phase 6: 编译 BUILD OK→Memo.exe(111KB) — ✅
+- [2026-12-16 17:06] Phase 6: 探针矩阵 3/3 过(normal: input/list 0.75 vs general 0.5；wp-dark: 其余全 Collapsed+重点 0.75；--rebuild 同) — ✅
+- [2026-12-16 17:10] Phase 6: --iconrender 真代码渲染图标 PNG，像素断言过(纸底/蓝线/红角标右下/count=0 无红) — ✅
+- [2026-12-16 17:22] Phase 6: 实机冒烟 PASS(pid 13240, 内存 88MB, 无 crash.log, winRect 节流落盘) — ✅（期间踩坑: WSL 管道被 GUI 子进程继承→timeout 连杀应用×2；tasklist 管道查询引号损坏误报未运行；改用 tasklist 落文件+WSL 侧 grep 定案）
+- [2026-12-16 17:24] 清理: 冒烟实例 taskkill + 临时 probe/tray/tl.csv/memo-smoke 删除 — ✅
+- [2026-12-16 17:26] README 2 处旧行为描述同步(Alt+N 恢复普通窗口; 删 k-means 陈述) — ✅

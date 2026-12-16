@@ -34,6 +34,13 @@ namespace WallpaperMemo
             catch { icon.Icon = System.Drawing.SystemIcons.Application; }
 
             var menu = new WF.ContextMenuStrip();
+            // 2026-12-16 user: right-click carries the unfinished-todo marker (live count,
+            // recomputed the moment the menu opens; click opens the memo)
+            openItem = new WF.ToolStripMenuItem("未完成待办 0 条");
+            openItem.Click += (s, e) => ShowMain();
+            menu.Items.Add(openItem);
+            menu.Items.Add(new WF.ToolStripSeparator());
+            menu.Opening += (s, e) => UpdateBadge();
             menu.Items.Add("打开备忘录", null, (s, e) => ShowMain());
             menu.Items.Add("切换 贴壁纸/普通 模式", null, (s, e) =>
             {
@@ -66,6 +73,8 @@ namespace WallpaperMemo
             };
         }
 
+        WF.ToolStripMenuItem openItem;   // right-click unfinished count (2026-12-16)
+
         public void ShowMain()
         {
             shell.Show();
@@ -87,6 +96,8 @@ namespace WallpaperMemo
                 int open = 0;
                 foreach (var t in todos) if (t.deletedAt == null && t.status != "done") open++;
                 icon.Text = "桌面备忘录" + (open > 0 ? "（" + open + " 条待办）" : "");
+                if (openItem != null)
+                    openItem.Text = open > 0 ? "未完成待办 " + open + " 条" : "暂无未完成待办 ✓";
                 var ni = MakeBadgeIcon(open);
                 if (ni != null)
                 {
@@ -103,8 +114,11 @@ namespace WallpaperMemo
             catch { }
         }
 
-        // draw icon.ico + a red corner dot with the count (GDI, system-drawing only)
-        static System.Drawing.Icon MakeBadgeIcon(int count)
+        // 2026-12-16 redraw: cream memo sheet (rounded, folded-corner motif dropped for
+        // clarity at 16px) + one accent-blue note line over two ink lines — echoes the
+        // paper-paw delivery art; a red corner dot with the count rides bottom-right.
+        // (old base: icon.ico rendered 1:1 — busy and mushy at tray size)
+        public static System.Drawing.Icon MakeBadgeIcon(int count)
         {
             try
             {
@@ -114,27 +128,53 @@ namespace WallpaperMemo
                     {
                         g.Clear(System.Drawing.Color.Transparent);
                         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                        var icoPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "icon.ico");
-                        if (File.Exists(icoPath))
-                            using (var ic = new System.Drawing.Icon(icoPath, 32, 32))
-                                g.DrawIcon(ic, new System.Drawing.Rectangle(0, 0, 32, 32));
+                        // --- sheet ---
+                        using (var path = new System.Drawing.Drawing2D.GraphicsPath())
+                        {
+                            int r = 7;
+                            path.AddArc(2, 2, r * 2, r * 2, 180, 90);
+                            path.AddArc(30 - r * 2, 2, r * 2, r * 2, 270, 90);
+                            path.AddArc(30 - r * 2, 30 - r * 2, r * 2, r * 2, 0, 90);
+                            path.AddArc(2, 30 - r * 2, r * 2, r * 2, 90, 90);
+                            path.CloseFigure();
+                            using (var fill = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(246, 242, 232)))
+                            using (var edge = new System.Drawing.Pen(System.Drawing.Color.FromArgb(176, 168, 150), 1.4f))
+                            {
+                                g.FillPath(fill, path);
+                                g.DrawPath(edge, path);
+                            }
+                        }
+                        // --- note lines: accent title line + two ink lines ---
+                        using (var blue = new System.Drawing.Pen(System.Drawing.Color.FromArgb(96, 158, 236), 2.6f))
+                        using (var ink = new System.Drawing.Pen(System.Drawing.Color.FromArgb(96, 104, 126), 2.2f))
+                        {
+                            blue.StartCap = System.Drawing.Drawing2D.LineCap.Round;
+                            blue.EndCap = System.Drawing.Drawing2D.LineCap.Round;
+                            ink.StartCap = System.Drawing.Drawing2D.LineCap.Round;
+                            ink.EndCap = System.Drawing.Drawing2D.LineCap.Round;
+                            g.DrawLine(blue, 9, 10.5f, 23, 10.5f);
+                            g.DrawLine(ink, 9, 16.5f, 23, 16.5f);
+                            g.DrawLine(ink, 9, 22, 17, 22);
+                        }
+                        // --- count badge ---
                         if (count > 0)
                         {
                             string txt = count > 99 ? "99+" : count.ToString();
-                            using (var f = new System.Drawing.Font("Segoe UI", count >= 10 ? 8.5f : 10f, System.Drawing.FontStyle.Bold))
-                            using (var red = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(235, 214, 72, 62)))
+                            float d = count >= 10 ? 16f : 14f;
+                            float bx = 32 - d - 0.5f, by = 32 - d - 0.5f;
+                            using (var f = new System.Drawing.Font("Segoe UI", count >= 10 ? 7f : 8f, System.Drawing.FontStyle.Bold))
+                            using (var red = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(238, 74, 62)))
+                            using (var ring = new System.Drawing.Pen(System.Drawing.Color.White, 1.8f))
                             using (var white = new System.Drawing.SolidBrush(System.Drawing.Color.White))
                             {
-                                var sz = g.MeasureString(txt, f);
-                                float bw = sz.Width + 3, bh = sz.Height;
-                                var rect = new System.Drawing.RectangleF(32 - bw, 32 - bh, bw, bh);
-                                g.FillEllipse(red, rect.X, rect.Y, rect.Width, rect.Height);
+                                g.FillEllipse(red, bx, by, d, d);
+                                g.DrawEllipse(ring, bx + 0.9f, by + 0.9f, d - 1.8f, d - 1.8f);
                                 var sf = new System.Drawing.StringFormat
                                 {
                                     Alignment = System.Drawing.StringAlignment.Center,
                                     LineAlignment = System.Drawing.StringAlignment.Center,
                                 };
-                                g.DrawString(txt, f, white, rect.X + rect.Width / 2f, rect.Y + rect.Height / 2f, sf);
+                                g.DrawString(txt, f, white, bx + d / 2f, by + d / 2f + 0.5f, sf);
                             }
                         }
                     }
@@ -237,18 +277,26 @@ namespace WallpaperMemo
             var row2 = new DockPanel { Margin = new Thickness(0, 0, 0, 14), LastChildFill = false };
             var t2 = new StackPanel();
             t2.Children.Add(new TextBlock { Text = "窗口透明度", Foreground = Theme.FgBrush, FontSize = 13 });
-            t2.Children.Add(new TextBlock { Text = "贴桌面时调低更融入壁纸", Foreground = Theme.FgDimBrush, FontSize = 11, Margin = new Thickness(0, 2, 0, 0) });
+            t2.Children.Add(new TextBlock { Text = "待办列表和输入框会自动保持更清楚", Foreground = Theme.FgDimBrush, FontSize = 11, Margin = new Thickness(0, 2, 0, 0) });
             var slider = new Slider
             {
-                Minimum = 0.5, Maximum = 1, Value = shell.Opacity,
+                Minimum = 0.5, Maximum = 1, Value = Skin.UserOpacity,
                 Width = 120, VerticalAlignment = VerticalAlignment.Center,
             };
-            slider.ValueChanged += (s, e) => { shell.Opacity = slider.Value; };
+            // 2026-12-16: no more whole-window Opacity (dragged every control grey).
+            // Fades are per-element now; the todo list + input box stay at half the
+            // transparency (Skin.KeyOpacity) via Shell.ApplyOpacity.
             slider.ValueChanged += (s, e) =>
             {
-                var st = Store.Read<Settings>("settings.json", new Settings());
-                st.opacity = slider.Value;
-                Store.Write("settings.json", st);
+                Skin.UserOpacity = slider.Value;
+                try
+                {
+                    var st = Store.Read<Settings>("settings.json", new Settings());
+                    st.opacity = slider.Value;
+                    Store.Write("settings.json", st);
+                }
+                catch { }
+                shell.ApplyOpacity();
             };
             DockPanel.SetDock(slider, Dock.Right);
             row2.Children.Add(slider);
