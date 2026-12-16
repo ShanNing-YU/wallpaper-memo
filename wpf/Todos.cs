@@ -246,6 +246,7 @@ namespace WallpaperMemo
                 Visibility = done ? Visibility.Visible : Visibility.Hidden,
             };
             check.Child = checkText;
+            System.Windows.Automation.AutomationProperties.SetName(check, "勾选:" + t.title);
             check.MouseLeftButtonDown += (s, e) => { e.Handled = true; ToggleDone(t); };
             Grid.SetColumn(check, 0);
             row.Children.Add(check);
@@ -334,11 +335,13 @@ namespace WallpaperMemo
             if (!done)
             {
                 var pin = MiniAct("📌", t.pin ? "取消置顶" : "置顶（排到最上面）");
+                System.Windows.Automation.AutomationProperties.SetName(pin, "置顶:" + t.title);
                 pin.MouseLeftButtonDown += (s, e) => { e.Handled = true; TogglePin(t); };
                 if (t.pin) pin.Opacity = 1;
                 actions.Children.Add(pin);
             }
             var del = MiniAct("✕", "删除（30 天内可在回收站找回）");
+            System.Windows.Automation.AutomationProperties.SetName(del, "删除:" + t.title);
             del.MouseLeftButtonDown += (s, e) => { e.Handled = true; Delete(t); };
             actions.Children.Add(del);
             Grid.SetColumn(actions, 2);
@@ -380,6 +383,7 @@ namespace WallpaperMemo
                     },
                 };
                 remind.MouseLeftButtonDown += (s, e) => { e.Handled = true; RemindEditor.OpenFor(t, this, remind); };
+                System.Windows.Automation.AutomationProperties.SetName(remind, "提醒:" + t.title);
                 time.Children.Add(remind);
             }
             else

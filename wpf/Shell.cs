@@ -302,9 +302,12 @@ namespace WallpaperMemo
             };
             var islandRow = new StackPanel { Orientation = Orientation.Horizontal };
             BtnMode = IconBtn(Icons.Make("pin", Theme.FgDim), "贴壁纸模式（点切换）");
+            System.Windows.Automation.AutomationProperties.SetName(BtnMode, "模式切换");
             BtnMode.Click += (s, e) => { if (Wall != null) Wall.Toggle(); };   // inside BuildUi: survives skin rebuilds
             BtnRules = IconBtn(Icons.Make("bolt", Theme.FgDim), "提醒规则");
+            System.Windows.Automation.AutomationProperties.SetName(BtnRules, "提醒规则");
             BtnSettings = IconBtn(Icons.Make("gear", Theme.FgDim), "设置");
+            System.Windows.Automation.AutomationProperties.SetName(BtnSettings, "设置");
             // bindings INSIDE BuildUi: RebuildUi recreates buttons, constructor-time
             // handlers would be lost after every skin switch (same bug as BtnMode)
             BtnSettings.Click += (s2, e2) => SettingsWindow.Open(this);
@@ -400,11 +403,13 @@ namespace WallpaperMemo
 
             WeekBar = InfoBar(Icons.Make("chart", Theme.Accent), "本周统计", "点开看本周小结");
             WeekBar.HorizontalAlignment = HorizontalAlignment.Stretch;
+            System.Windows.Automation.AutomationProperties.SetName(WeekBar, "本周统计");
             WeekBar.Click += (s, e) => WeekStats.Open(this, Store.Read<List<Todo>>("todos.json", new List<Todo>()));
             side.Children.Add(WeekBar);
 
             BtnTrash = InfoBar(Icons.Make("trash", Theme.FgDim), "回收站", "30 天内可找回");
             BtnTrash.HorizontalAlignment = HorizontalAlignment.Stretch;
+            System.Windows.Automation.AutomationProperties.SetName(BtnTrash, "回收站");
             BtnTrash.Click += (s, e) => Trash.Open(this, Pane);
             side.Children.Add(BtnTrash);
 
