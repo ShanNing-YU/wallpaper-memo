@@ -54,8 +54,13 @@ namespace WallpaperMemo
             // P8: after RebuildUi the panes are brand-new EMPTY controls while this Pane instance
             // (and lastSerialized) survive — data unchanged would skip render and leave the list
             // blank (user saw "调字体大小→全部待办消失"). force=true bypasses the compare.
+            // 2026-12-16 E2E-caught: the skip path used to ALSO swap instances
+            // (todos.Clear/AddRange(loaded)) WITHOUT re-rendering — every on-screen card kept
+            // closures over the previous generation, so chip edits (set reminder / toggle /
+            // pin) wrote to DETACHED objects and SaveAll silently discarded them. Data
+            // unchanged ⇒ the live instances already match the disk ⇒ just return.
             var fresh = Store.Serialize(loaded);
-            if (!force && fresh == lastSerialized) { todos.Clear(); todos.AddRange(loaded); return; }
+            if (!force && fresh == lastSerialized) return;
             lastSerialized = fresh;
             todos.Clear();
             todos.AddRange(loaded);
