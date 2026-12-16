@@ -14,3 +14,7 @@ Thumbs.db
 # 本机个人路径的调试脚本（不入库）
 restart_app.cmd
 shot.cmd
+
+# 本机构建产物与代码索引（不入库；exe 走 wpf/build.bat 一键重建）
+wpf/Memo.exe
+.codegraph/

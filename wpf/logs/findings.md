@@ -47,3 +47,10 @@
 
 ## 数据提示
 - 旧本地目录删除时旧 data/（8 条待办+设置）未入库未备份，已查 repo/_archive/G:\hermes-backup 均无 → 待办数据已丢失，除非用户另有导出备份（设置窗「导出」产物）。
+
+## 终检记录（2026-12-16）
+- 用户定位拍板：WPF 版 = 无猫爪的朴素备忘录，不新增功能。
+- 死码/残留核查：ToggleMini/miniMode 0；shell.Opacity 仅存注释；deadcode_audit 39 定义 0 零引用。
+- 已知 bug 核对（memory 提过「设置窗字体滑条显示 1」）：现行代码 Value = Ui.V，构造时 Ui.V 已从 settings 恢复，无此问题。
+- wrapup 审计 8 段：仅 [1] 报 wpf/data/backup/2026-12-16 —— 判定为应用自管滚动备份（有 prune 逻辑），生产数据，否决清理；本仓库本轮无归档动作（无文件搬移），故无归档登记行。
+- push 前状态：master ahead 1（4e7f0ce）+ 本次终检提交；v1.0.0-wpf-lite Release 附件勘误（Electron 包误挂 → 换 Memo.exe）单独执行。

@@ -11,3 +11,8 @@
 - [2026-12-16 17:22] Phase 6: 实机冒烟 PASS(pid 13240, 内存 88MB, 无 crash.log, winRect 节流落盘) — ✅（期间踩坑: WSL 管道被 GUI 子进程继承→timeout 连杀应用×2；tasklist 管道查询引号损坏误报未运行；改用 tasklist 落文件+WSL 侧 grep 定案）
 - [2026-12-16 17:24] 清理: 冒烟实例 taskkill + 临时 probe/tray/tl.csv/memo-smoke 删除 — ✅
 - [2026-12-16 17:26] README 2 处旧行为描述同步(Alt+N 恢复普通窗口; 删 k-means 陈述) — ✅
+- [2026-12-16 17:38] 用户验收指令: WPF 定位朴素备忘录（不加猫爪），终检后 push — ✅
+- [2026-12-16 17:40] 终检①: ToggleMini/miniMode 残留 0、shell.Opacity 残留仅注释 1、死码审计 0 候选、字体滑条 Value=Ui.V 已正确 — ✅
+- [2026-12-16 17:42] 终检②: 最终编译 BUILD OK + 探针矩阵复跑全过(normal 0.75/0.5 分层、wp-dark 其余全藏+0.75、rebuild 同、icon PNG 1055B) — ✅
+- [2026-12-16 17:43] wrapup 审计: [2b]/[3]/[4]/[5] 全 0；[1] 唯一项 wpf/data/backup=应用自管滚动备份(DailyBackup 保留3天)否决清理；[7] 待完结标记 — ✅
+- [2026-12-16 17:44] .gitignore 补 wpf/Memo.exe 与 .codegraph/（构建产物不入库） — ✅

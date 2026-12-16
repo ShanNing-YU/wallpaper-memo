@@ -1,5 +1,7 @@
 # 任务：WPF 备忘录更新批次（透明度规则 / Alt+N / 托盘图标 / 尾巴收尾）
 
+> **[已完结 2026-12-16]** 用户验收通过（WPF 定位朴素备忘录），终检全绿后 push；结论与证据见 findings.md
+
 ## Goal
 把 wallpaper-memo 的 WPF lite 版克隆回本地，按用户 2026-12-16 指令更新：
 1. 透明度特殊规则：待办列表 + 输入框 = 重点元素，透明度默认减半（不太透明），其他部分正常；
@@ -11,7 +13,7 @@
 ## 进度索引
 - 模式：fallback（延续已完结项目的迭代修复批次，无 spec-kit 基建）
 - 最新产物：~/workspace/wallpaper-memo/wpf/
-- 断点：代码/验证全完成，待本地 commit + 用户实测（Phase 7）
+- 断点：已完结（2026-12-16 push）；重启条件=用户新需求
 - 切回条件：不适用（迭代会话，沿用上轮项目形态）
 
 ## Phases
@@ -40,4 +42,4 @@
 
 ### Phase 6: 编译 + 离屏渲染验证 + 回归 — status: complete
 
-### Phase 7: 本地 commit，交用户实测（验收前不 push） — status: in_progress
+### Phase 7: 本地 commit，交用户实测（验收后 push） — status: complete
