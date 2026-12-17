@@ -78,16 +78,18 @@ namespace WallpaperMemo
             //
             //     THE WALL ALWAYS SITS DIRECTLY ABOVE THE DESKTOP LAYER.
             //
-            // 200ms heartbeat: walk up for the nearest desktop-layer window (Progman /
-            // WorkerW) above us. Found (the shell raised it = show-desktop episode):
-            // insert directly above it (TOPMOST fallback only when that layer itself sits
-            // in the topmost band — episode-only, cleared in the uncovered path). Not
-            // found (normal state): clear any leftover episode TOPMOST (shell sunk to the
-            // bottom, or the user came back to a real app, or a 2s hysteresis) and glue
-            // directly above the icon-hosting WorkerW — the desktop-level resting place:
-            // above SysListView32 (our clicks aren't eaten) and below every app window.
-            // The wall rides the desktop layer up during show-desktop and sinks back with
-            // it afterwards: no topmost leak, no fighting, no flicker.
+            // 200ms heartbeat (round 8): walk up for the nearest desktop-layer window
+            // (Progman / WorkerW) above us. Win11 normally keeps such layers ABOVE the
+            // wall's resting slot, so "desktop above" alone is NOT an episode signal —
+            // the gate is the foreground: a real visible app (cameBack) => let the app
+            // cover the wall (round-5 promoted unconditionally and fought every window:
+            // flicker + swallowed clicks, user's Win11 report). Desktop above AND the
+            // user left for the desktop (Win+D / desktop click / everything minimized)
+            // => shell.Topmost=true once and ride the episode; a 1.5s post-demote
+            // cooldown blocks ping-pong. Uncovered + episode really over (shell sank OR
+            // user came back) => Topmost=false and glue directly above the icon-hosting
+            // WorkerW (above SysListView32 so clicks reach us, below every app). No blind
+            // hysteresis — it demoted mid-episode and re-promoted (2s flicker).
             repairTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
             repairTimer.Tick += (s, e) =>
             {
@@ -116,7 +118,15 @@ namespace WallpaperMemo
                 if (Environment.TickCount - lastAnchorTick < 200) return;
                 lastAnchorTick = Environment.TickCount;
 
-                // 1) a desktop layer above us? (episode: the shell raised one)
+                // Round 8 signals first — both branches need them:
+                IntPtr shellW = GetShellWindow();
+                bool shellBottom = shellW == IntPtr.Zero || GetWindow(shellW, GW_HWNDNEXT) == IntPtr.Zero;
+                IntPtr fg = GetForegroundWindow();
+                string fgc = fg == IntPtr.Zero ? "" : ClassOf(fg);
+                bool cameBack = fg != IntPtr.Zero && fg != hwnd && !IsIconic(fg) && IsWindowVisible(fg)
+                    && fgc != "Progman" && fgc != "WorkerW" && fgc != "#32768";
+
+                // 1) a desktop layer above us?
                 IntPtr cover = IntPtr.Zero;
                 IntPtr w = GetWindow(hwnd, GW_HWNDPREV);
                 int guard = 0;
@@ -130,32 +140,31 @@ namespace WallpaperMemo
                 }
                 if (cover != IntPtr.Zero)
                 {
-                    uncoveredBeats = 0;
                     if (!coveredLogged) { WLog("COVERED_BY " + ClassOf(cover) + " steps=" + guard); coveredLogged = true; }
-                    // Episode: ride above the raised desktop layer. Topmost flips go
-                    // through the WPF property ONLY (round-4 leak lesson: raw
-                    // SetWindowPos(TOPMOST/NOTOPMOST) fights WPF's cached window state;
-                    // the property is the standard, self-consistent path). While the
-                    // desktop is shown everything else is minimized, so topmost covers
-                    // nothing; the uncovered path clears it the moment the episode ends.
-                    if (!shell.Topmost) shell.Topmost = true;
+                    // Round 8 (user Win11: "一闪一闪、点又点不了"): Win11 normally keeps
+                    // desktop layers ABOVE the wall's resting slot, so "desktop above" is
+                    // NOT by itself a show-desktop episode. Promoting unconditionally fought
+                    // every app window (promote over app -> demote -> covered -> promote...)
+                    // = the flicker, and the topmost phase ate the clicks. The wall belongs
+                    // to the desktop: while a real app is in the foreground, let it cover us.
+                    if (cameBack) return;
+                    // Real episode (user left for the desktop: Win+D / clicked desktop /
+                    // everything minimized): ride above. Topmost flips go through the WPF
+                    // property ONLY (round-4 lesson: raw SetWindowPos fights WPF state).
+                    if (Environment.TickCount < promoteCooldownUntil) return;   // anti ping-pong
+                    if (!shell.Topmost) { shell.Topmost = true; WLog("PROMOTED"); }
                     return;
                 }
 
-                // 2) uncovered: clear any episode TOPMOST, then glue to the desktop level
+                // 2) uncovered: clear episode topmost when the episode really ended
+                //    (desktop sank OR user came back to an app), then glue to desktop level.
+                //    No blind hysteresis: it demoted mid-episode and re-promoted = 2s flicker.
                 if (coveredLogged) { WLog("UNCOVERED"); coveredLogged = false; }
-                uncoveredBeats++;
-                IntPtr shellW = GetShellWindow();
-                bool shellBottom = shellW == IntPtr.Zero || GetWindow(shellW, GW_HWNDNEXT) == IntPtr.Zero;
-                IntPtr fg = GetForegroundWindow();
-                string fgc = fg == IntPtr.Zero ? "" : ClassOf(fg);
-                bool cameBack = fg != IntPtr.Zero && fg != hwnd && !IsIconic(fg) && IsWindowVisible(fg)
-                    && fgc != "Progman" && fgc != "WorkerW" && fgc != "#32768";
-                if (shell.Topmost && (shellBottom || cameBack || uncoveredBeats >= 10))
+                if (shell.Topmost && (shellBottom || cameBack))
                 {
                     shell.Topmost = false;   // WPF property: demote + settle back into the ordinary band
+                    promoteCooldownUntil = Environment.TickCount + 1500;
                     WLog("TOPMOST_CLEARED shellBottom=" + shellBottom + " cameBack=" + cameBack);
-                    uncoveredBeats = 0;
                 }
                 // glue: the slot directly above the icon-hosting layer = above SysListView32
                 // (clicks reach us) and below every app window. Progman as fallback anchor.
@@ -178,7 +187,7 @@ namespace WallpaperMemo
         System.Windows.Threading.DispatcherTimer ctTimer;
         System.Windows.Threading.DispatcherTimer repairTimer;   // Win+D desktop-anchor heartbeat (wallpaper mode only)
         long lastAnchorTick;        // 200ms heartbeat throttle (Environment.TickCount)
-        int uncoveredBeats;         // hysteresis: consecutive uncovered beats before forcing a topmost clear
+        long promoteCooldownUntil;  // round 8: suppress promotion 1.5s after a demote (anti ping-pong)
         bool coveredLogged;         // transition flag for the flight recorder
         IntPtr iconWorkerHwnd;      // cached icon-hosting WorkerW = the desktop-level anchor target
 
