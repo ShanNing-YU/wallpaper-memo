@@ -158,3 +158,8 @@
 - **ClickProbe 全链验证绿**：隐藏→pendingPane=0/hiddenPane=1/头「已隐藏 (1) Visible」/磁盘 status=pending+hidden=True→**把 Remind.cs 扫描谓词原样套在磁盘状态上：reminder would fire while hidden=True（测试数据 remindAt=90s 前）**→↩ 恢复→pendingPane=1/头自动隐藏/磁盘 hidden=False。pin/chip 回归同跑全绿。
 - 渲染+vision：头部样式协调（小灰字、位置在 todo 与已完成之间、无错位）。
 - 已知口径（非 bug）：周统计/「N 待办」徽章把隐藏项计入未完成（数据事实——它们仍 pending 仍会提醒）；用户若要徽章排除隐藏项，一行改动。
+
+## 工作流规则（2026-12-17 用户定，长期有效）
+- **推送门控**：所有改动先在本地开发+构建，交用户真机验证，**验证通过后才 push GitHub / 刷 Release**。此前（第 1-7 轮）是「推了再验」——因为 GitHub/Release 就是用户拉取测试构建的通道；用户现在明确改为「验完再推」。
+- 后续交付方式：构建好的 Memo.exe 走飞书附件发给用户验证（或用户索要时再推）；用户回「没问题」后才 push + 刷 Release。
+- 已推送状态（门控规则生效前的存量）：master=915dc82（含第五轮 Win+D 锚定 / 第六轮置顶 chip / 第七轮隐藏功能），Release Memo.exe=122368B。用户当前可拉取验证的就是这些。
