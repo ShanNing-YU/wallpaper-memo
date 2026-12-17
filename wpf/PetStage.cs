@@ -270,10 +270,16 @@ namespace WallpaperMemo
                 Fill = Brushes.Transparent,
                 Visibility = Visibility.Hidden,
             };
-            var canvas = new Grid();
+            // 2026-12-17: sel lives in a REAL Canvas — it was a Grid child positioned with
+            // Canvas.SetLeft/Top, which Grid ignores: the dashed rect never followed the
+            // drag (saved coords were fine, the visual feedback was not). tip keeps the
+            // Grid so its center/top alignment still works.
+            var host = new Grid();
+            var canvas = new Canvas();
             canvas.Children.Add(sel);
-            canvas.Children.Add(tip);
-            Content = canvas;
+            host.Children.Add(canvas);
+            host.Children.Add(tip);
+            Content = host;
 
             PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape) { Close(); } };
             MouseLeftButtonDown += (s, e) =>

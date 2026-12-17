@@ -233,6 +233,11 @@ namespace WallpaperMemo
                     var cap = r;
                     del.MouseLeftButtonDown += (s, e) =>
                     {
+                        // 2026-12-17: Handled is REQUIRED — without it the click bubbles
+                        // to li (click-to-edit), which loaded the JUST-DELETED rule back
+                        // into the form; pressing 保存修改 then resurrected it (rules.Find
+                        // misses -> new Rule with the same id).
+                        e.Handled = true;
                         rules.Remove(cap);
                         Store.Write("rules.json", rules);
                         renderRules();

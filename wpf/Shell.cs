@@ -321,7 +321,7 @@ namespace WallpaperMemo
 
             var tbRight = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             var btnMin = TbBtn("—", "最小化");
-            var btnClose = TbBtn("✕", "退出");
+            var btnClose = TbBtn("✕", "收起（到托盘）");   // ✕ hides to tray; 退出 lives in the tray menu
             btnMin.Click += (s, e) => WindowState = WindowState.Minimized;
             btnClose.Click += (s, e) => Close();
             tbRight.Children.Add(btnMin);
@@ -696,9 +696,4 @@ namespace WallpaperMemo
         }
     }
 
-    // interop helpers (single-instance signaling placeholder - Phase 7)
-    public static class Native
-    {
-        public static void ShowExisting() { /* TODO Phase 7: broadcast to existing window */ }
-    }
 }

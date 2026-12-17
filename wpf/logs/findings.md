@@ -54,3 +54,40 @@
 - 已知 bug 核对（memory 提过「设置窗字体滑条显示 1」）：现行代码 Value = Ui.V，构造时 Ui.V 已从 settings 恢复，无此问题。
 - wrapup 审计 8 段：仅 [1] 报 wpf/data/backup/2026-12-16 —— 判定为应用自管滚动备份（有 prune 逻辑），生产数据，否决清理；本仓库本轮无归档动作（无文件搬移），故无归档登记行。
 - push 前状态：master ahead 1（4e7f0ce）+ 本次终检提交；v1.0.0-wpf-lite Release 附件勘误（Electron 包误挂 → 换 Memo.exe）单独执行。
+
+---
+
+# 2026-12-17 功能复查轮（用户指令：克隆回来查功能问题）
+
+## 静态审查结论：14 个 .cs 全读，发现 8 个真 bug + 2 个记录项
+
+### 真 bug（本轮修）
+1. **旧 toast 复活永驻**（Todos.cs Render 首两行）：Toast() 设 Tag=1 且文本常驻 → 定时器收起后，任何一次 Render()（勾选完成/拖拽排序/扫描器触发提醒/对账）都会把旧 toast 重新置 Visible，而 toastTimer 已停 → 旧提示永久卡在窗口底部。触发链：添加待办(出toast)→收起→勾选另一条(无toast)→旧toast复活。
+2. **规则删除✕被误读为编辑→规则复活**（Rules.cs）：del.MouseLeftButtonDown 未设 Handled → 冒泡到 li（点按载入编辑）→ 删掉的规则被填回表单 + 弹「已载入」toast；用户再点保存 → rules.Find 找不到 → new Rule 同 id 复活。
+3. **卡片拖拽排序被窗口 DragMove 劫持**（Todos.cs + Shell.cs）：card.MouseLeftButtonDown 未设 Handled → 冒泡到 Shell 窗口级 DragMove → 普通模式下按住卡片拖动=移窗口，DoDragDrop 永远不触发（12-10 起就标记「待用户实测」从未真测过）。DoneHead 同族（点头部切折叠同时触发窗口拖动）。Electron 版语义=整卡 interactive 不拖窗，WPF 要对齐。
+4. **框选提醒区域虚线框不跟手**（PetStage.cs RegionPicker）：sel 放在 Grid 里却用 Canvas.SetLeft/Top 定位——Grid 忽略这两个附加属性 → 拖动时虚线框停在错误位置不跟随（保存的坐标本身是对的，GetLeft 读附加属性值）。视觉反馈坏了，用户会盲拖。
+5. **提醒编辑器重复间隔串号**（Remind.cs）：RepeatEveryMin 是 static，OpenFor 打开第二条 repeat="every" 的待办时按钮标签显示上一条的间隔（numBox 显示对的）→ 标签与输入框不一致，直到用户手动改。
+6. **导入备份重启竞态→应用可能直接消失**（Tray.cs Import + Program.cs）：Process.Start 新实例后旧实例 Shutdown；新实例撞单实例 Mutex（旧的还没释放）→ 走 ShowExisting（空 TODO）→ 静默退出 → 旧的也退了 → 应用没了，用户得手动重开。
+7. **双击 exe 不唤回窗口**（Program.cs）：注释承诺「another running copy just brings its window up」，实际 Native.ShowExisting() 是 Phase 7 空占位 → 应用在托盘藏着时双击桌面快捷方式毫无反应。
+8. **扫描器重复顺延无 guard**（Remind.cs Scan）：while 循环无上限（编辑器里有 100000 guard，扫描器没有）——repeat="every"+1分钟间隔+remindAt 很旧时 UI 线程空转几十万次。低概率但一旦触发界面卡死。
+
+### 顺手修的小项
+9. 标题栏 ✕ 的 tooltip 写「退出」，实际行为=收进托盘（Closing cancel+Hide）→ 改「收起（到托盘）」。
+10. pending.Sort 不稳定排序（≥16 条时 List.Sort 用快排，同 pin 状态元素可能乱序）→ 改 OrderBy（稳定），配合 bug3 修复后拖拽排序才真正可靠。
+
+### 记录项（不修）
+- 齿轮按钮（gearBtn）整块是死代码：贴壁纸模式父容器 tbWrap 被 Collapsed（12-16 用户拍板 deskmode 只留待办+输入框），普通模式自身 Collapsed → 永远不可见。功能由 Alt+N+托盘覆盖，是用户决策，代码留着无害，删除收益低。
+- Trash 窗口打开期间扫描器若触发提醒，Trash 按钮回写的是打开时的旧列表 → 提醒 firedAt 可能被覆盖（竞态窗口秒级，架构性问题不在本轮动）。
+- 「今晚8点」解析成明早8点：与 Electron 版 parseNaturalTime 行为一致（renderer.js:502 同样只认 下午|晚上），是移植保真不是 WPF bug。
+
+## 修复验证（2026-12-17，全部实跑）
+- 编译 BUILD OK。两轮编译错都是 C#5/.NET4 老编译器坑：①EventResetMode 成员实为 AutoReset/ManualReset（没有 Reset；反射核实），且 waiter 循环必须用 AutoReset 单次脉冲（ManualReset 会反复触发）②Thread(delegate{}) 在 ThreadStart/ParameterizedThreadStart 间二义 → 改 lambda ③args.Length>1 写错（单参数旗标应为 >0），T2 实测抓出。
+- **toast 双向行为验证**（tests/ToastTest.cs：引用 Memo.exe 编独立 exe，离屏建 Shell+Pump dispatcher）：基线版 staysHiddenAfterRender=False（bug 复现）→ 修复版四项全 True（且 Toast() 本身功能未误删）。
+- **单实例实测**（PowerShell + Win32 IsIconic/ShowWindow）：修复版 T1=最小化后双击 exe→B 自退、A 窗口被唤回（True）；基线版 T1=False（旧版「双击没反应」实证）；修复版 T2=--import-restart 启动后强杀 A→B2 经 AbandonedMutex 路径接管 mutex 存活运行（导入竞态修复生效）；清理后 0 残留进程。
+- 渲染回归：--uirender ×{normal, wp-dark, wp-light, --rebuild} 无错误日志；探针矩阵与 12-16 基线完全一致（wp-dark@0.7 → input/pendingList=0.85=KeyOpacity 公式值，其余 Collapsed）。
+- iconrender 0/3 正常；vision 自检三皮肤渲染无垃圾（wp-light 面板透明系设计，与 12-16 验收一致）。
+- 未实测项（鼠键注入不可靠）：卡片拖拽真实手感、规则✕点击、框选虚线跟手——三者均为 e.Handled/Canvas 定位类确定性修复，编译+回归矩阵兜底，交用户实测。
+
+## 交付物
+- 修复版 Memo.exe → wpf/Memo.exe（gitignore 内，不入库）；源码改动已本地 commit（未 push，等用户验收）
+- tests/ToastTest.cs 入库（含编译命令注释，下轮回归直接复用）

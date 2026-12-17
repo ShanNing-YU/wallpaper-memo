@@ -35,3 +35,12 @@
 - [2026-12-16 19:05] 层4b 全按钮走查 FullWalk 19/19: 加待办×2/搜索过滤+恢复/勾选完成/设置窗+透明度滑条0.7+字体滑条1.2/规则新增含清单落盘/贴桌面极简(仅输入框可见+回收站藏+mode落盘)/Alt+N恢复(2编辑+回收站回+mode normal)/软删除/回收站找回 — ✅
 - [2026-12-16 19:06] 本轮为可自动化性补了 AutomationProperties 名称(卡片勾选/置顶/删除/提醒角标/三个岛按钮/周报/回收站),纯元数据不改行为 — ✅
 - [2026-12-16 19:07] 测试临时目录清理 + commit + push + Release 附件刷新 — ✅
+
+## 2026-12-17 功能复查轮（用户指令：克隆回来检查功能有没有问题）
+- [2026-12-17] 克隆完成 master=7d24087，与 origin 同步，工作区干净
+- [2026-12-17] 静态审查完成：14 文件全读，8 真bug+2小项+3记录项，已写入 findings.md 复查轮段
+- [2026-12-17] 基线编译 OK（修复前 Memo.exe 115200B 存 scratch/Memo-baseline.exe，用于 toast bug 双向验证）
+- [2026-12-17] 开始修复（UNC 路径不通 → 编译走 Windows Temp 副本，已验证通路）
+- [2026-12-17] 修复完成：8 bug + 2 小项（Todos/Shell/Rules/PetStage/Remind/Program/Tray 七文件），新增 tests/ToastTest.cs
+- [2026-12-17] 验证全绿：ToastTest 双向、单实例 T1/T2 实测、探针矩阵、三皮肤渲染+vision 自检、iconrender
+- [2026-12-17] 本地 commit（不 push 等验收）；Memo.exe 放 wpf/（gitignored）；临时测试目录已清

@@ -166,7 +166,11 @@ namespace WallpaperMemo
                         {
                             long next = NextRepeat(t.remindAt.Value, t.repeat, t.repeatEveryMin);
                             long nowMs = Store.Now();
-                            while (next > 0 && next <= nowMs) next = NextRepeat(next, t.repeat, t.repeatEveryMin);
+                            // 2026-12-17: guard the rollover (the editor loop has one too) —
+                            // a stale remindAt + "every" at 1-minute steps would otherwise
+                            // spin hundreds of thousands of iterations on the UI thread.
+                            int guard = 0;
+                            while (next > 0 && next <= nowMs && guard++ < 100000) next = NextRepeat(next, t.repeat, t.repeatEveryMin);
                             if (next > 0) { t.remindAt = next; t.remindFiredAt = null; }
                         }
                     }
@@ -233,6 +237,10 @@ namespace WallpaperMemo
                 try { openWin.Close(); } catch { }
                 openWin = null;
             }
+            // 2026-12-17: RepeatEveryMin is static and survived from the previous editor
+            // open — the repeat button label showed the OTHER todo's interval until the
+            // user touched something. Seed it from this todo.
+            RepeatEveryMin = t.repeatEveryMin > 0 ? t.repeatEveryMin : 30;
             var win = new Window
             {
                 Title = "设置提醒：" + t.title,

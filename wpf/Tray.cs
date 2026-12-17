@@ -452,9 +452,12 @@ namespace WallpaperMemo
             }
             catch (Exception err) { shell.Toast("导入失败：" + err.Message, 5000); return; }
             if (!any) { shell.Toast("所选文件夹里没有备份文件", 4000); return; }
-            // restart the app to apply imported data
+            // restart the app to apply imported data.
+            // 2026-12-17: --import-restart makes the new copy WAIT for this instance's
+            // single-instance mutex to release; a plain relaunch would signal the old
+            // copy and exit while it was still shutting down -> no app left running.
             var exe = System.Reflection.Assembly.GetExecutingAssembly().Location;
-            System.Diagnostics.Process.Start(exe);
+            System.Diagnostics.Process.Start(exe, "--import-restart");
             Application.Current.Shutdown();
         }
     }

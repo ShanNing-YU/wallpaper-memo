@@ -84,13 +84,31 @@ namespace WallpaperMemo
                     Environment.Exit(1);
                 }
             }
-            // single instance: another running copy just brings its window up
+            // Single instance. A second launch has two distinct cases (2026-12-17):
+            //  - "--import-restart" (settings > import): the old copy is shutting down
+            //    ON PURPOSE, so wait for its mutex instead of bailing — the old code
+            //    signalled-and-exited while the old copy was still alive, then the old
+            //    copy died too: the app was simply gone until manually restarted.
+            //  - plain double-click: signal the running copy to bring its window up.
+            bool importRestart = args != null && args.Length > 0 && args[0] == "--import-restart";
             bool isNew;
             var created = new System.Threading.Mutex(true, "WallpaperMemo.SingleInstance", out isNew);
+            if (!isNew && importRestart)
+            {
+                for (int i = 0; i < 30; i++)   // the old copy exits within ~a second; allow 6s
+                {
+                    try { if (created.WaitOne(200)) { isNew = true; break; } }
+                    catch (System.Threading.AbandonedMutexException) { isNew = true; break; }
+                }
+            }
             if (!isNew)
             {
-                // try to signal the existing instance to show itself, then exit
-                try { Native.ShowExisting(); } catch { }
+                try
+                {
+                    using (var show = new System.Threading.EventWaitHandle(false, System.Threading.EventResetMode.AutoReset, "WallpaperMemo.ShowMain"))
+                        show.Set();
+                }
+                catch { }
                 return;
             }
             AppDomain.CurrentDomain.UnhandledException += (s, e) =>
@@ -108,6 +126,25 @@ namespace WallpaperMemo
             {
                 var win = new Shell();
                 win.Show();
+                // bring-to-front on second launch: a background thread waits on the named
+                // event and pumps the show onto the UI thread. (Replaces the old
+                // Native.ShowExisting TODO that did nothing — double-clicking the exe
+                // while the app hid to tray used to produce zero response.)
+                var showEvt = new System.Threading.EventWaitHandle(false, System.Threading.EventResetMode.AutoReset, "WallpaperMemo.ShowMain");
+                var disp = win.Dispatcher;
+                // lambda (not `delegate {}`): an parameter-less anonymous method is
+                // ambiguous between ThreadStart and ParameterizedThreadStart (CS0121)
+                var waiter = new System.Threading.Thread(() =>
+                {
+                    while (true)
+                    {
+                        showEvt.WaitOne();
+                        try { disp.BeginInvoke(new Action(() => { win.Show(); win.WindowState = WindowState.Normal; win.Activate(); })); }
+                        catch { }
+                    }
+                });
+                waiter.IsBackground = true;
+                waiter.Start();
                 app2.Run();
             }
             catch (Exception ex)

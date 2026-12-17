@@ -1,6 +1,7 @@
 ﻿// Todos: list rendering + add/toggle/delete/pin, mirrors renderer.js buildTodoItem
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -41,6 +42,7 @@ namespace WallpaperMemo
 
         void OnDoneHead(object sender, System.Windows.Input.MouseButtonEventArgs e)
         {
+            e.Handled = true;   // stop bubbling to Shell's window DragMove (same family as the card-drag fix)
             doneOpen = !doneOpen;
             shell.DoneListPane.Visibility = doneOpen ? Visibility.Visible : Visibility.Collapsed;
             Render();
@@ -131,8 +133,11 @@ namespace WallpaperMemo
 
         public void Render()
         {
-            shell.ToastHost.Visibility = shell.ToastText.Text.Length > 0 && shell.ToastHost.Tag != null
-                ? Visibility.Visible : Visibility.Collapsed; // toast managed by Shell timer; no-op here
+            // 2026-12-17: Render must NOT touch ToastHost — Toast() owns visibility
+            // (Tag=1 and the text persist, so the old line resurrected a dismissed
+            // toast on every re-render and it stayed forever: the hide timer was
+            // already stopped). Repro was: add todo (toast) -> auto-hide -> toggle
+            // another done -> stale toast back and stuck.
             shell.TodoListPane.Children.Clear();
             shell.DoneListPane.Children.Clear();
 
@@ -140,7 +145,10 @@ namespace WallpaperMemo
             // pinned first, then insertion order; search filter on title
             var pending = alive.FindAll(t => t.status == "pending" && InScope(t));
             var done = alive.FindAll(t => t.status == "done" && InScope(t));
-            pending.Sort((a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0));
+            // 2026-12-17: OrderBy is a STABLE sort; List.Sort turns unstable (quicksort)
+            // at >=16 items and could shuffle same-pin rows, undoing a drag reorder on
+            // the next render.
+            pending = pending.OrderBy(t => t.pin ? 0 : 1).ToList();
 
             foreach (var t in pending) shell.TodoListPane.Children.Add(BuildItem(t, false));
             foreach (var t in done) shell.DoneListPane.Children.Add(BuildItem(t, true));
@@ -413,7 +421,12 @@ namespace WallpaperMemo
                 card.AllowDrop = true;
                 Point downPos = new Point(0, 0);
                 bool down = false;
-                card.MouseLeftButtonDown += (s, e) => { down = true; downPos = e.GetPosition(card); };
+                // 2026-12-17: Handled is REQUIRED — without it the press bubbles to the
+                // window-level DragMove handler in Shell, which steals the gesture: in
+                // normal mode dragging a card moved the whole window and the reorder
+                // DoDragDrop below never fired. Electron parity: the whole .todo-item is
+                // an interactive (no-drag) region.
+                card.MouseLeftButtonDown += (s, e) => { e.Handled = true; down = true; downPos = e.GetPosition(card); };
                 card.MouseLeftButtonUp += (s, e) => { down = false; };
                 card.MouseMove += (s, e) =>
                 {
