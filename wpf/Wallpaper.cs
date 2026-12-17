@@ -118,13 +118,35 @@ namespace WallpaperMemo
                 if (Environment.TickCount - lastAnchorTick < 200) return;
                 lastAnchorTick = Environment.TickCount;
 
-                // Round 8 signals first — both branches need them:
+                // Round 9 signals. The user's Win11 windlog (2026-12-17 20:25-20:27)
+                // proved: a stray WorkerW normally sits ABOVE the wall's resting slot,
+                // so "desktop above" is the normal state, not an episode; and Progman
+                // sits at the BOTTOM always, so "shell sank" (shellBottom) was a
+                // permanently-true garbage signal that demoted every promote = the
+                // oscillation. Both signals are gone. What remains:
+                //   appsVisible = any visible non-desktop window outside our process
+                //                 (show-desktop minimizes everything => false => episode)
+                //   cameBack    = a real visible app is in the foreground
                 IntPtr shellW = GetShellWindow();
-                bool shellBottom = shellW == IntPtr.Zero || GetWindow(shellW, GW_HWNDNEXT) == IntPtr.Zero;
                 IntPtr fg = GetForegroundWindow();
                 string fgc = fg == IntPtr.Zero ? "" : ClassOf(fg);
                 bool cameBack = fg != IntPtr.Zero && fg != hwnd && !IsIconic(fg) && IsWindowVisible(fg)
                     && fgc != "Progman" && fgc != "WorkerW" && fgc != "#32768";
+                uint selfPid = GetCurrentProcessId();
+                bool appsVisible = false;
+                EnumWindows(delegate(IntPtr h, IntPtr l)
+                {
+                    if (appsVisible) return false;
+                    if (!IsWindowVisible(h) || IsIconic(h)) return true;
+                    uint p2;
+                    GetWindowThreadProcessId(h, out p2);
+                    if (p2 == selfPid) return true;              // our own toast overlays etc.
+                    string c2 = ClassOf(h);
+                    if (c2 == "Progman" || c2 == "WorkerW" || c2 == "#32768"
+                        || c2 == "Shell_TrayWnd" || c2 == "Shell_SecondaryTrayWnd") return true;
+                    appsVisible = true;
+                    return false;
+                }, IntPtr.Zero);
 
                 // 1) a desktop layer above us?
                 IntPtr cover = IntPtr.Zero;
@@ -141,34 +163,57 @@ namespace WallpaperMemo
                 if (cover != IntPtr.Zero)
                 {
                     if (!coveredLogged) { WLog("COVERED_BY " + ClassOf(cover) + " steps=" + guard); coveredLogged = true; }
-                    // Round 8 (user Win11: "一闪一闪、点又点不了"): Win11 normally keeps
-                    // desktop layers ABOVE the wall's resting slot, so "desktop above" is
-                    // NOT by itself a show-desktop episode. Promoting unconditionally fought
-                    // every app window (promote over app -> demote -> covered -> promote...)
-                    // = the flicker, and the topmost phase ate the clicks. The wall belongs
-                    // to the desktop: while a real app is in the foreground, let it cover us.
-                    if (cameBack) return;
-                    // Real episode (user left for the desktop: Win+D / clicked desktop /
-                    // everything minimized): ride above. Topmost flips go through the WPF
-                    // property ONLY (round-4 lesson: raw SetWindowPos fights WPF state).
+                    if (appsVisible)
+                    {
+                        // Normal Win11 state: slot the wall directly above the covering
+                        // layer — a pure Z-slot move, NO topmost band, so the wall stays
+                        // below every app window (user complaint "点桌面跳到应用上方" dies
+                        // here) and the next beat converges above the topmost layer.
+                        IntPtr above = GetWindow(cover, GW_HWNDPREV);
+                        if (above == hwnd) return;               // already in place: stable, no churn
+                        if (above != IntPtr.Zero)
+                        {
+                            SetWindowPos(hwnd, above, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                            WLog("SLOTTED_ABOVE " + ClassOf(cover));
+                        }
+                        else
+                        {
+                            SetWindowPos(hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                            WLog("SLOTTED_TOP");
+                        }
+                        return;
+                    }
+                    // True episode (show-desktop: every app minimized): ride on top.
+                    // Topmost flips go through the WPF property ONLY (round-4 lesson).
                     if (Environment.TickCount < promoteCooldownUntil) return;   // anti ping-pong
                     if (!shell.Topmost) { shell.Topmost = true; WLog("PROMOTED"); }
                     return;
                 }
 
-                // 2) uncovered: clear episode topmost when the episode really ended
-                //    (desktop sank OR user came back to an app), then glue to desktop level.
-                //    No blind hysteresis: it demoted mid-episode and re-promoted = 2s flicker.
+                // 2) uncovered: demote ONLY when the user came back to a real app
+                //    (shellBottom removed: permanently true on Win11 = oscillation).
                 if (coveredLogged) { WLog("UNCOVERED"); coveredLogged = false; }
-                if (shell.Topmost && (shellBottom || cameBack))
+                if (shell.Topmost && cameBack)
                 {
-                    shell.Topmost = false;   // WPF property: demote + settle back into the ordinary band
+                    shell.Topmost = false;
                     promoteCooldownUntil = Environment.TickCount + 1500;
-                    WLog("TOPMOST_CLEARED shellBottom=" + shellBottom + " cameBack=" + cameBack);
+                    WLog("TOPMOST_CLEARED cameBack=True");
                 }
-                // glue: the slot directly above the icon-hosting layer = above SysListView32
-                // (clicks reach us) and below every app window. Progman as fallback anchor.
-                IntPtr anchor = EnsureIconWorker();
+                // glue: rest directly above the TOPMOST desktop layer below us (walk
+                // down) = visible on the desktop, below every app. Fallbacks: icon
+                // worker, then the shell window.
+                IntPtr anchor = IntPtr.Zero;
+                IntPtr d = GetWindow(hwnd, GW_HWNDNEXT);
+                int g2 = 0;
+                while (d != IntPtr.Zero && g2++ < 250)
+                {
+                    clsSb.Clear();
+                    GetClassName(d, clsSb, 64);
+                    string c = clsSb.ToString();
+                    if (c == "WorkerW" || c == "Progman") { anchor = d; break; }
+                    d = GetWindow(d, GW_HWNDNEXT);
+                }
+                if (anchor == IntPtr.Zero) anchor = EnsureIconWorker();
                 if (anchor == IntPtr.Zero) anchor = shellW;
                 if (anchor != IntPtr.Zero)
                 {
@@ -271,6 +316,10 @@ namespace WallpaperMemo
         static extern bool IsWindow(IntPtr hWnd);
         [DllImport("user32.dll")]
         static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+        [DllImport("user32.dll")]
+        static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+        [DllImport("kernel32.dll")]
+        static extern uint GetCurrentProcessId();
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         static extern IntPtr FindWindowEx(IntPtr hWndParent, IntPtr hWndChildAfter, string lpszClass, string lpszWindow);
         delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
@@ -308,6 +357,7 @@ namespace WallpaperMemo
             if (wp)
             {
                 shell.Topmost = false;
+                WLog("MODE_SET wallpaper");
                 // full-blend skin (pet.html/README "贴桌面完全融合"): no frame, no shadow,
                 // no panel tint - controls float on the wallpaper with faint fills.
                 // 2026-12-16 user: skin picked by the luminance UNDER THE WINDOW, not the
@@ -318,6 +368,11 @@ namespace WallpaperMemo
             }
             else
             {
+                // round 9: never carry an episode topmost into window mode — the user
+                // switches out of wallpaper mode possibly mid-episode; a stuck Topmost
+                // would float the normal window over every app.
+                shell.Topmost = false;
+                WLog("MODE_SET normal");
                 Skin.Current = "normal";
                 SetClickThrough(false);
                 shell.Toast("已切回普通窗口");

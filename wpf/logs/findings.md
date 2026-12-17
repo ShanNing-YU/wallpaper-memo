@@ -171,3 +171,12 @@
 - 沙箱验证受限（如实记录）：wptest3 伪窗口法失败（CreateWindowEx 返回 0，Add-Type hInstance/结构体 marshaling 问题）+ notepad 句柄拿不到 + 沙箱桌面层时有时无——**沙箱本就复现不了 Win11 shell Z 行为（skill 既有结论）**。已验证：BUILD OK、minimize 修复仍有效、COVERED_BY 日志路径正常、0 崩溃 0 残留。门控逻辑为纯读码可验证的分支（covered+cameBack→return）。
 - **真机判读路径**：若仍闪——windlog 里 `PROMOTED` 与 `TOPMOST_CLEARED` 若成对高频出现=还有第三个振荡源（把日志发我）；若墙在应用挪开后不显示=PROMOTED 没出现（门控误杀，查 cameBack 判定的前台窗口类名）。
 - 交付：exe 已放 wpf/Memo.exe（用户 UNC 路径不变），commit 仅本地（推送门控：用户验证通过才推）。
+
+## 第九轮：用户 windlog 金矿 → 两个垃圾信号实锤 → appsVisible 门控 + Z 槽位插入（2026-12-17）
+- **用户真机 windlog（wpf/data/windlog.txt，20:25-20:27，round-8 构建）直接实锤两个信号在 Win11 上是垃圾**：①覆盖者是**杂散 WorkerW**（steps=3/9/12/15/32 不等），常态位于墙胶合槽位上方——"桌面在上方"是 Win11 常态而非 episode → round-8 的 cameBack 门控挡不住"点桌面（fg=桌面类→cameBack=false）→PROMOTE→跳到应用上方"=用户本轮投诉；②`TOPMOST_CLEARED shellBottom=True` 高频出现——**Win11 上 Progman 恒在最底 → shellBottom 恒真 → 每次提升后立刻被降回 → PROMOTED/CLEARED 成对振荡**（round-8 仍在闪的根因）。
+- **Round 9 重设计（数据驱动）**：弃用 shellBottom 与"桌面在上方=episode"假设。新信号：`appsVisible`=存在任何可见的非桌面/非任务栏/非本进程窗口（EnumWindows 早退扫描，200ms/次）；`cameBack`=真实应用在前台。决策表：被覆盖+有应用可见 → **SLOTTED_ABOVE：把墙插到覆盖层正上方的 Z 槽位（纯 SetWindowPos，不碰 topmost 带）→ 墙在桌面层之上、所有应用之下，不跳不闪**；被覆盖+无应用可见（=真 episode，显示桌面把所有应用最小化）→ WPF 属性提升骑上去；解除置顶只认 cameBack（删 shellBottom）；胶合目标改为"下方最近桌面层正上方"（向下 walk），不再锚定图标 WorkerW。
+- SetMode 加固：切普通模式强制 `shell.Topmost=false`（防 episode 中途切换带残留置顶）+ MODE_SET 入 windlog。
+- **沙箱验证边界（如实）**：round-9 构建编译过、运行零崩溃、uncovered 态无误提升、minimize 修复在；但 covered+slot 路径沙箱触发不了（杂散 WorkerW 时有时无 + makefake 伪窗口 CreateWindowEx 两次失败）——与 skill 既有结论一致（shell Z 行为只认真机遥测）。用户机 windlog 将记录 SLOTTED_ABOVE/COVERED_BY/PROMOTED 全序列。
+- **沙箱互斥锁事件（记录防再踩）**：测试期间所有新实例 handoff 静默退出（code 0 无日志）——排查 40 分钟才用插桩 trace 定位=**用户自己 20:25 从 UNC 路径启动的实例（pid 15924）合法持有 SingleInstance 互斥锁**。教训：①"进程秒退 code 0 无日志"先想 handoff ②测试机上有用户真实实例时，验证一律走 dbg 旁路构建（MEMO_DBG_IGNORE_MUTEX）③**绝不杀用户实例**。用户实例数据目录=repo wpf/data/（windlog/settings 都在那）。
+- 附带发现（未修，记录）：用户实例有第二个隐藏 1920x1029 HwndWrapper 窗口来源不明（vis=False，疑似某 dialog/overlay 残留）；主窗口 400x580 正常。不影响本轮机制。
+- 交付：exe 覆盖/新放用户路径（运行中实例锁文件则放 Memo-new.exe + 让用户退出后替换）；commit 本地（门控生效中）。
