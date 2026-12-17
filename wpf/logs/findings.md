@@ -135,3 +135,11 @@
 - 第四轮设计（结构性消除振荡）：covered→**一次性 TOPMOST 提升并保持**（桌面显示态下其他全最小化，置顶不盖任何东西）；episode 结束双信号=记录在案的覆盖窗沉底（NEXT 为空或只剩桌面层）**或**前台回到真实应用（可见非桌面非菜单窗）→NOTOPMOST+插到该应用下方一次。sticky 期间不再 walk/不再打架=零振荡。
 - 沙箱验证（wptest 四阶段）：tick 活、最小化修复有效（restore 后 iconic=False）、稳态无持续误报（Win10 特有的 1377758 WorkerW 常态罩顶引发 37ms 促降 blip 后自愈，Win11 正常态无此现象——用户日志正常态无 COVERED_BY）、0 崩溃 0 残留。**沙箱无法合成 Progman 抬升（Progman 拒动 SetWindowPos）→ 真实场景本地不可复现，按构造正确性发布，记录器保留**：Win11 若再闪，新日志（PROMOTED_TOPMOST/DEMOTED reason=...）直接定位。
 - 已知残余风险（接受）：episode 结束若两个信号都不触发（极端边角），墙保持置顶直到用户点任意应用（一次点击自愈）。
+
+## 第五轮：桌面锚定不变量（用户澄清终极目标后重构，2026-12-17）
+- 用户对第四轮判词：不闪了 ✓ 但「置顶泄漏」（用其他应用墙也在上方）✗；并重申终极目标=**跟壁纸融合、在桌面里、显示桌面也不隐藏、绝不盖应用**。结论：promote/demote 状态机保证不了这个形态，换成单一锚定不变量：**墙永远坐在桌面层正上方**。
+- 第五轮架构（200ms 心跳）：①walk 向上找桌面层（Progman/WorkerW）在我上方 → 显示桌面进行中 → `shell.Topmost=true`（WPF 属性路径；显示桌面态下其他全最小化，置顶不盖任何东西）②没找到 → 清 episode 置顶（信号：桌面壳沉底 / 用户回到真实应用 / 2s 迟滞）+ 胶回「图标宿主 WorkerW 正上方」槽位 = 桌面级 resting place（在 SysListView32 之上保证点击、在所有应用之下保证不盖）。桌面层抬升墙跟着抬、沉底墙跟着沉——置顶零泄漏、零打架。
+- **第四轮泄漏根因修正**：raw SetWindowPos(NOTOPMOST) 与 WPF 缓存的窗口状态打架 → topmost 翻面一律走 `shell.Topmost` 属性（WPF 标准路径，状态自洽）。
+- insert-after 语义（实测钉死）：`SetWindowPos(h, X)` = h 落到 X **下方**（X precedes h）；要落到 X 上方必须锚 `GetWindow(X, GW_HWNDPREV)`。
+- 沙箱冒烟（wptest2 四阶段）：BUILD OK；最小化修复有效；TOPMOST_CLEARED（shellBottom/cameBack 两信号）触发正常；WPF 属性路径真把 topmostBit 置起来了；appAboveIconW 全程 True；0 残留 0 崩溃。稳态 COVERED/UNCOVERED 抖动=Win10 沙箱特有（1377758 WorkerW 常态罩顶+Progman 永不抬升）——用户 Win11 日志证明正常态干净，不迁移到真机判断。
+- Win11 侧待用户终验三点：①Win+D 墙留在桌面不闪 ②回应用/再按 Win+D 后墙沉回桌面级、不盖应用 ③输入框一遍点中。若仍有问题，windlog 的 COVERED_BY/TOPMOST_CLEARED 序列直接定位。

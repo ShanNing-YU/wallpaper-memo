@@ -62,3 +62,4 @@
 - [2026-12-17] 修法=Markpad 实证方案：restore 后加 TOPMOST→NOTOPMOST 抬升（落到普通带顶=抬升桌面之上）；本机 Win10 22H2 写 ZTester 复现验证
 - [2026-12-17] 第三轮：Win11 复验失败定位（Markpad#957 同机制）；ZTester 六轮沙箱实验证明 Win10 沙箱不可信；落地「Markpad raise + walk 检测 + 离屏恢复 + windlog 飞行记录器」；构建 OK 冒烟 OK 0 残留；待用户 Win11 真机数据
 - [2026-12-17] 第四轮：用户 windlog 判读完成（Win11 抬 Progman + NOTOP 舞步振荡=闪+吞点击）→ sticky TOPMOST 方案落地；wptest 沙箱四阶段通过（修复有效/无持续误报/0残留）；发布待 push
+- [2026-12-17] 第五轮：用户澄清终极目标 → 重构为「桌面锚定不变量」（Topmost 走 WPF 属性、胶回图标层上方槽位、清置顶三信号+迟滞）；wptest2 冒烟通过（修复/清置顶/胶合/0残留）；发布
