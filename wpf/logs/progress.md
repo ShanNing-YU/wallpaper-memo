@@ -68,3 +68,4 @@
 - [2026-12-17] 用户定推送门控规则：验证通过才推 GitHub/Release；已记入 findings（工作流规则节）。当前存量 915dc82 待用户真机验证。
 - [2026-12-17] 第八轮：Win11 闪+吞点击根因=无条件提升与应用抢 Z + 盲迟滞 2s 振荡；修复=前台门控+删迟滞+降后冷却；exe 已更新到用户路径（未推送，按门控等验证）
 - [2026-12-17] 第九轮：用户 windlog 实锤 shellBottom 恒真+杂散 WorkerW 常态覆盖 → appsVisible 门控 + SLOTTED_ABOVE Z槽位 + 删 shellBottom + SetMode 清 Topmost；沙箱边界如实记录；互斥锁=用户实例（教训入库）；exe 交付用户路径（门控：等验证）
+- [2026-12-17] 第十轮：round-9 真机翻车（appsVisible 被骗+SLOTTED 抖动 14 次+Win+D 墙消失疑 DWM cloak）→ 按用户要求回退 round-8：exe 重建覆盖用户路径、repo 源码回退（259b4f5 本地）、round-9 留历史 e758f08、教训入 skill。等用户重启验证 round-8 恢复。

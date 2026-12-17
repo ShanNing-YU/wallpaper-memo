@@ -180,3 +180,10 @@
 - **沙箱互斥锁事件（记录防再踩）**：测试期间所有新实例 handoff 静默退出（code 0 无日志）——排查 40 分钟才用插桩 trace 定位=**用户自己 20:25 从 UNC 路径启动的实例（pid 15924）合法持有 SingleInstance 互斥锁**。教训：①"进程秒退 code 0 无日志"先想 handoff ②测试机上有用户真实实例时，验证一律走 dbg 旁路构建（MEMO_DBG_IGNORE_MUTEX）③**绝不杀用户实例**。用户实例数据目录=repo wpf/data/（windlog/settings 都在那）。
 - 附带发现（未修，记录）：用户实例有第二个隐藏 1920x1029 HwndWrapper 窗口来源不明（vis=False，疑似某 dialog/overlay 残留）；主窗口 400x580 正常。不影响本轮机制。
 - 交付：exe 覆盖/新放用户路径（运行中实例锁文件则放 Memo-new.exe + 让用户退出后替换）；commit 本地（门控生效中）。
+
+## 第十轮：第九轮真机翻车 → 按用户要求回退 round-8（2026-12-17）
+- **用户 windlog 实录（20:51:20-23，round-9 构建）**：Win+D 测试时 SLOTTED_ABOVE 连发 14 次/2.8s（appsVisible 被某个 Win11 常驻可见窗口骗成 true → 走了插位分支而非提升分支），随后心跳静默、墙从用户视野消失（「Windows加D直接给它退出来了」）。无 MINIMIZE_DETECTED（这次 Win+D 没有最小化墙）、无 crash.log。
+- **疑因（未定论）**：心跳静默+Z-walk 正常+用户看不见 → 疑 DWM cloak（IsIconic=false 的隐形机制，round-3 就列过探针假设，一直没验）。appsVisible 具体被谁骗中：未知——**下轮诊断版必须先记录它看到的窗口类名**。
+- **处置**：用户拍板回退。exe 已用 d3109cf 源码重建覆盖回用户路径（122368B=round-8 原尺寸）；repo 源码同步回退（commit 259b4f5，本地）；round-9 代码留在历史 e758f08 不删。推送门控继续生效（ahead 4 未推）。
+- **纪律入库（skill 已 patch）**：shell Z/可见性新信号 → 先出「只记日志不改行为」诊断版拿真机数据再改逻辑；沙箱验不了的分支不得当已验证交付；DWMWA_CLOAKED=14 探针待用。
+- round-8 现状（用户已接受）：Win+D 正常；已知缺点=开着应用点桌面会跳到应用上方（round-9 本要修的那个）。
