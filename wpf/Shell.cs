@@ -16,7 +16,9 @@ namespace WallpaperMemo
         public TextBox TodoInput;
         public StackPanel TodoListPane;    // pending items
         public StackPanel DoneListPane;    // done items
+        public StackPanel HiddenListPane;  // 2026-12-17: hidden (collapsed) pending items
         public TextBlock DoneHead;
+        public TextBlock HiddenHead;       // 2026-12-17: "🙈 已隐藏 (N)" collapse header
         public Button WeekBar;
         public Button BtnTrash;
         public Button BtnMode, BtnRules, BtnSettings;
@@ -431,7 +433,19 @@ namespace WallpaperMemo
                 // deterministic click box for the collapse toggle (OnDoneHead).
                 Background = Brushes.Transparent,
             };
+            HiddenHead = new TextBlock
+            {
+                Text = "🙈 已隐藏 (0) ▸",
+                Foreground = Theme.FgDimBrush,
+                FontSize = Ui.S(11),
+                Margin = new Thickness(4, 8, 0, 4),
+                Background = Brushes.Transparent,
+                Visibility = Visibility.Collapsed,   // Render shows it when count > 0
+            };
+            HiddenListPane = new StackPanel { Visibility = Visibility.Collapsed };
             listHost.Children.Add(TodoListPane);
+            listHost.Children.Add(HiddenHead);
+            listHost.Children.Add(HiddenListPane);
             listHost.Children.Add(DoneHead);
             listHost.Children.Add(DoneListPane);
             scroll.Content = listHost;
@@ -450,6 +464,8 @@ namespace WallpaperMemo
                 tbRight.Visibility = Visibility.Collapsed;
                 SearchBox.Visibility = Visibility.Collapsed;
                 DoneHead.Visibility = Visibility.Collapsed;
+                HiddenHead.Visibility = Visibility.Collapsed;      // wall = todo-only;
+                HiddenListPane.Visibility = Visibility.Collapsed;  // hidden todos still remind
                 tbWrap.Visibility = Visibility.Collapsed;   // title strip + gear escape included
                 grid.RowDefinitions[0].Height = new GridLength(0);
                 // same readability glow as the todo cards (2026-12-16)

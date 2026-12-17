@@ -150,3 +150,11 @@
 - **真根因=反馈缺失**：①点 📌 → TogglePin → Render() 重建卡片 → hover 动作行回到 Collapsed → **你刚点的 📌 立刻消失**②置顶的持久视觉=alpha 30（12%）暖色，几乎不可见③若该条已在顶部→无排序变化④Electron 原版有 `.t-pin.pinned{opacity:.9}`（**不 hover 也常显 📌**）——WPF 移植时丢了，动作行改成 hover-only 后置顶就没有任何常驻标识。
 - 修复：①时间行加**常驻金色「📌 已置顶」chip**（t.pin && !done；可点击取消置顶；自动化名「取消置顶:」）②MiniAct/title/remind/DoneHead 四处加 Background=Transparent（点击盒确定性加固——探针证明非必需但无害且对 12px 小目标更宽容；注释已按探针事实改写，不留错误归因）③ClickProbe 扩为全链验证：pin→chip 出现→chip 命中→chip 取消 pin→磁盘回写，全绿；渲染+vision 目检 chip 清晰无错位。
 - 探针入库：wpf/tests/{HitTestProbe.cs, ClickProbe.cs}（编译命令见 ClickProbe 头注释思路：/r:Memo.exe + WPF 引用；ClickProbe 需 exe 同目录 data/todos.json）。
+
+## 第七轮：隐藏不重要的待办（提醒不变）——用户新功能需求（2026-12-17）
+- 需求原话：「是不是有些待办可以隐藏掉？不是特别重要那些。但是提醒不变，比如到点吃饭那些」。
+- **机制核心（为什么提醒不受影响）**：hidden 只是视图层折叠——Todo 加 `bool hidden` 字段，status 保持 "pending"；Remind.cs 扫描每轮从磁盘重读 todos.json、只看 `deletedAt==null && status=="pending" && remindAt 到期 && 未 fired` → 隐藏项照样命中，**重复提醒的 roll-forward 也照常**（重复逻辑同样只认 status）。Remind.cs 零改动。
+- 实现：①hover 动作行加 🙈（隐藏，tooltip 明示「提醒照常响」）②Render 分流出 HiddenListPane + 「🙈 已隐藏 (N) ▸」折叠头（N>0 才显示，点击展开/收起，复用 DoneHead 模式）③隐藏卡动作 = [↩ 恢复, ✕ 删除]（标题暗色；无 📌🙈）④贴壁纸模式隐藏区整体不显示（墙=纯 todo，提醒照常弹 toast）⑤搜索对隐藏区同样生效⑥置顶 chip 在隐藏卡上不显示。
+- **ClickProbe 全链验证绿**：隐藏→pendingPane=0/hiddenPane=1/头「已隐藏 (1) Visible」/磁盘 status=pending+hidden=True→**把 Remind.cs 扫描谓词原样套在磁盘状态上：reminder would fire while hidden=True（测试数据 remindAt=90s 前）**→↩ 恢复→pendingPane=1/头自动隐藏/磁盘 hidden=False。pin/chip 回归同跑全绿。
+- 渲染+vision：头部样式协调（小灰字、位置在 todo 与已完成之间、无错位）。
+- 已知口径（非 bug）：周统计/「N 待办」徽章把隐藏项计入未完成（数据事实——它们仍 pending 仍会提醒）；用户若要徽章排除隐藏项，一行改动。

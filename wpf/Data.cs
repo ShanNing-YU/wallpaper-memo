@@ -23,6 +23,7 @@ namespace WallpaperMemo
         public long? doneAt;
         public string status;        // "pending" | "done"
         public bool pin;
+        public bool hidden;         // 2026-12-17: collapsed from the pending list; status stays "pending" so reminders keep firing
         public string repeat;        // "" | daily | weekly | weekdays | "every" (null = none)
         public long repeatEveryMin;  // minutes between repeats when repeat == "every"; 0 = unset (Electron ignores it)
         public long? deletedAt;      // soft delete for trash

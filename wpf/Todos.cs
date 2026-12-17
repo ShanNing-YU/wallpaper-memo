@@ -14,6 +14,7 @@ namespace WallpaperMemo
         readonly Shell shell;
         readonly List<Todo> todos = new List<Todo>();
         bool doneOpen;
+        bool hiddenOpen;   // 2026-12-17: collapsed state of the hidden section
         string query = "";
 
         public TodoPane(Shell shell)
@@ -32,6 +33,8 @@ namespace WallpaperMemo
             shell.SearchBox.TextChanged += OnSearch;
             shell.DoneHead.MouseLeftButtonDown -= OnDoneHead;
             shell.DoneHead.MouseLeftButtonDown += OnDoneHead;
+            shell.HiddenHead.MouseLeftButtonDown -= OnHiddenHead;
+            shell.HiddenHead.MouseLeftButtonDown += OnHiddenHead;
         }
 
         void OnSearch(object sender, System.Windows.Controls.TextChangedEventArgs e)
@@ -45,6 +48,14 @@ namespace WallpaperMemo
             e.Handled = true;   // stop bubbling to Shell's window DragMove (same family as the card-drag fix)
             doneOpen = !doneOpen;
             shell.DoneListPane.Visibility = doneOpen ? Visibility.Visible : Visibility.Collapsed;
+            Render();
+        }
+
+        void OnHiddenHead(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            e.Handled = true;
+            hiddenOpen = !hiddenOpen;
+            shell.HiddenListPane.Visibility = hiddenOpen ? Visibility.Visible : Visibility.Collapsed;
             Render();
         }
 
@@ -131,6 +142,17 @@ namespace WallpaperMemo
             shell.Toast(t.pin ? "已置顶" : "已取消置顶");
         }
 
+        // 2026-12-17 user feature (hide without losing): status stays "pending" and the
+        // reminder scanner reads todos.json fresh each pass filtering only status/deletedAt,
+        // so hidden todos keep firing — including repeat roll-forward ("到点吃饭那些").
+        void ToggleHidden(Todo t)
+        {
+            t.hidden = !t.hidden;
+            SaveAll();
+            Render();
+            shell.Toast(t.hidden ? "已隐藏——到点照样提醒" : "已恢复显示");
+        }
+
         public void Render()
         {
             // 2026-12-17: Render must NOT touch ToastHost — Toast() owns visibility
@@ -140,10 +162,15 @@ namespace WallpaperMemo
             // another done -> stale toast back and stuck.
             shell.TodoListPane.Children.Clear();
             shell.DoneListPane.Children.Clear();
+            shell.HiddenListPane.Children.Clear();
 
             var alive = todos.FindAll(t => t.deletedAt == null);
             // pinned first, then insertion order; search filter on title
-            var pending = alive.FindAll(t => t.status == "pending" && InScope(t));
+            // 2026-12-17: hidden = pending-and-collapsed. status stays "pending" so the
+            // reminder scanner (Remind.cs, fresh disk read, filters status/deletedAt only)
+            // keeps firing hidden todos — user requirement: "提醒不变，比如到点吃饭那些".
+            var pending = alive.FindAll(t => t.status == "pending" && !t.hidden && InScope(t));
+            var hiddenList = alive.FindAll(t => t.status == "pending" && t.hidden && InScope(t));
             var done = alive.FindAll(t => t.status == "done" && InScope(t));
             // 2026-12-17: OrderBy is a STABLE sort; List.Sort turns unstable (quicksort)
             // at >=16 items and could shuffle same-pin rows, undoing a drag reorder on
@@ -152,7 +179,14 @@ namespace WallpaperMemo
 
             foreach (var t in pending) shell.TodoListPane.Children.Add(BuildItem(t, false));
             foreach (var t in done) shell.DoneListPane.Children.Add(BuildItem(t, true));
+            foreach (var t in hiddenList) shell.HiddenListPane.Children.Add(BuildItem(t, false));
             shell.DoneHead.Text = "已完成 (" + done.Count + ") " + (doneOpen ? "▾" : "▸");
+            // hidden section: header only when non-empty, never in wallpaper mode (the
+            // wall is todo-only; hidden todos still remind via toast from there)
+            bool wall = Skin.IsWallpaper;
+            shell.HiddenHead.Text = "🙈 已隐藏 (" + hiddenList.Count + ") " + (hiddenOpen ? "▾" : "▸");
+            shell.HiddenHead.Visibility = (!wall && hiddenList.Count > 0) ? Visibility.Visible : Visibility.Collapsed;
+            shell.HiddenListPane.Visibility = (!wall && hiddenOpen && hiddenList.Count > 0) ? Visibility.Visible : Visibility.Collapsed;
             // week summary bar
             var s = WeekStats.Compute(alive);
             var txt = WeekStats.BarText(s);
@@ -201,6 +235,7 @@ namespace WallpaperMemo
 
         FrameworkElement BuildItem(Todo t, bool done)
         {
+            bool hid = t.hidden && !done;   // 2026-12-17: collapsed-pending render mode
             var cardBg = t.pin && !done
                 ? Color.FromArgb(30, 255, 200, 80)    // pinned warm tint
                 : Color.FromArgb(28, 255, 255, 255);  // raised card (white 11%)
@@ -263,7 +298,7 @@ namespace WallpaperMemo
             {
                 Text = t.title + ((t.subitems != null && t.subitems.Length > 0)
                     ? "（" + t.subitems.Length + "项）" : ""),
-                Foreground = done ? Skin.FgDim : Skin.Fg,
+                Foreground = (done || hid) ? Skin.FgDim : Skin.Fg,
                 FontSize = Ui.S(13.5),
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -345,13 +380,24 @@ namespace WallpaperMemo
                 VerticalAlignment = VerticalAlignment.Center,
                 Visibility = Visibility.Collapsed,
             };
-            if (!done)
+            if (hid)
+            {
+                var unhide = MiniAct("↩", "恢复显示（隐藏期间提醒照常响）");
+                System.Windows.Automation.AutomationProperties.SetName(unhide, "恢复:" + t.title);
+                unhide.MouseLeftButtonDown += (s, e) => { e.Handled = true; ToggleHidden(t); };
+                actions.Children.Add(unhide);
+            }
+            else if (!done)
             {
                 var pin = MiniAct("📌", t.pin ? "取消置顶" : "置顶（排到最上面）");
                 System.Windows.Automation.AutomationProperties.SetName(pin, "置顶:" + t.title);
                 pin.MouseLeftButtonDown += (s, e) => { e.Handled = true; TogglePin(t); };
                 if (t.pin) pin.Opacity = 1;
                 actions.Children.Add(pin);
+                var hide = MiniAct("🙈", "隐藏（不常看又删不得——提醒照常响）");
+                System.Windows.Automation.AutomationProperties.SetName(hide, "隐藏:" + t.title);
+                hide.MouseLeftButtonDown += (s, e) => { e.Handled = true; ToggleHidden(t); };
+                actions.Children.Add(hide);
             }
             var del = MiniAct("✕", "删除（30 天内可在回收站找回）");
             System.Windows.Automation.AutomationProperties.SetName(del, "删除:" + t.title);
@@ -377,7 +423,7 @@ namespace WallpaperMemo
             // visible change: 12%-alpha tint + the 📌 you just clicked vanished when
             // Render() rebuilt the card hidden again (user: "点击置顶，并没有什么变化").
             // This gold chip is the standing proof + a big click target to unpin.
-            if (t.pin && !done)
+            if (t.pin && !done && !hid)
             {
                 var pinChip = new TextBlock
                 {
