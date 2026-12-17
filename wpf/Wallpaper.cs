@@ -54,20 +54,25 @@ namespace WallpaperMemo
             // 2026-12-17 user: Win+D must NOT shrink the wallpaper wall. Research + live
             // test showed the shell's show-desktop minimize arrives through NO interceptable
             // message (no WM_SYSCOMMAND, no WM_WINDOWPOSCHANGING — community Spy++ work and
-            // a synthetic-key test on this machine both confirm), and WS_EX_TOPMOST would
-            // "fix" it only by making the wall cover every app window (rejected: the Electron
-            // edition deliberately runs non-topmost). So: repair instead of prevent — the
-            // 120ms tick already runs in wallpaper mode, one IsIconic check rides along for
-            // free and catches ANY minimize path; SW_SHOWNOACTIVATE un-minimizes (verified:
-            // SetWindowPlacement does NOT). Normal mode keeps standard Win+D behavior.
+            // a synthetic-key test on this machine both confirm). WorkerW desktop-layer
+            // embedding (the wallpaper-engine route) was probed and REJECTED: the icon layer
+            // (SysListView32) sits ABOVE the embed WorkerW and eats every desktop click
+            // (WindowFromPoint proof), so an input-taking memo cannot live there.
+            // WS_EX_TOPMOST survives Win+D but would cover every app window (rejected:
+            // user explicitly wants non-topmost). => repair instead of prevent: a dedicated
+            // 40ms timer (IsIconic is a ~1µs call) catches ANY minimize path and undoes it
+            // with SW_SHOWNOACTIVATE within ~one tick — no visible flicker. Runs ONLY in
+            // wallpaper mode; normal windows keep standard Win+D behavior.
             ctTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
-            ctTimer.Tick += (s, e) =>
-            {
-                if (mode != "wallpaper") return;
-                UpdateClickThrough();
-                if (hwnd != IntPtr.Zero && IsIconic(hwnd)) ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-            };
+            ctTimer.Tick += (s, e) => { if (mode == "wallpaper") UpdateClickThrough(); };
             ctTimer.Start();
+            repairTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
+            repairTimer.Tick += (s, e) =>
+            {
+                if (mode == "wallpaper" && hwnd != IntPtr.Zero && IsIconic(hwnd))
+                    ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+            };
+            repairTimer.Start();
 
             var st = Store.Read<Settings>("settings.json", new Settings());
             if (st.mode == "wallpaper")
@@ -75,6 +80,7 @@ namespace WallpaperMemo
         }
 
         System.Windows.Threading.DispatcherTimer ctTimer;
+        System.Windows.Threading.DispatcherTimer repairTimer;   // Win+D self-heal (wallpaper mode only)
 
         [DllImport("user32.dll")]
         static extern bool GetCursorPos(out POINT p);
