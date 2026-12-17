@@ -129,3 +129,9 @@
   4. **飞行记录器 data/windlog.txt**（64KB 轮转，只记事件）：MINIMIZE_DETECTED(带rect)/COVERED_BY/RAISE(三步返回值)/STILL_COVERED/NO_LONGER_COVERED/OFFSCREEN
 - 下一步数据驱动：Win11 真机按 Win+D 后看 windlog——若 STILL_COVERED 持续→按 COVERED_BY 的真实窗口做 band-aware 修复（覆盖期间保持 TOPMOST、解除后降回）；若连 MINIMIZE_DETECTED 都没有→Win11 用的是别的机制（DWM cloak 等），下轮加 DwmGetWindowAttribute 探针。
 - 教训：WPF 窗口在沙箱里的 Z 行为不可复现真实 shell 状态时，停止猜测式修复，改「尽力修+全量遥测」一轮拿数据。
+
+## 第四轮：Win11 真机 windlog 判读 → band-aware 稳定方案（2026-12-17）
+- 用户回传 windlog.txt（22 秒片段）判读：①Win11 抬起的是 **Progman**（不是 Win10 沙箱的 WorkerW）②三轮的 TOP→TOPMOST→NOTOP 舞步在振荡：NOTOP 把墙 DROP 回普通带=topmost 带桌面之下→shell 再抬→再抬，1.5s 一循环=**用户看到的闪**；covered 相位的点击被 Progman 接走=**输入框要点好几遍**③steps 6~48 波动=Progman 位置不定。
+- 第四轮设计（结构性消除振荡）：covered→**一次性 TOPMOST 提升并保持**（桌面显示态下其他全最小化，置顶不盖任何东西）；episode 结束双信号=记录在案的覆盖窗沉底（NEXT 为空或只剩桌面层）**或**前台回到真实应用（可见非桌面非菜单窗）→NOTOPMOST+插到该应用下方一次。sticky 期间不再 walk/不再打架=零振荡。
+- 沙箱验证（wptest 四阶段）：tick 活、最小化修复有效（restore 后 iconic=False）、稳态无持续误报（Win10 特有的 1377758 WorkerW 常态罩顶引发 37ms 促降 blip 后自愈，Win11 正常态无此现象——用户日志正常态无 COVERED_BY）、0 崩溃 0 残留。**沙箱无法合成 Progman 抬升（Progman 拒动 SetWindowPos）→ 真实场景本地不可复现，按构造正确性发布，记录器保留**：Win11 若再闪，新日志（PROMOTED_TOPMOST/DEMOTED reason=...）直接定位。
+- 已知残余风险（接受）：episode 结束若两个信号都不触发（极端边角），墙保持置顶直到用户点任意应用（一次点击自愈）。

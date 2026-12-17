@@ -61,3 +61,4 @@
 - [2026-12-17] 检索定位根因（Markpad#957 同症状 + SO 多源交叉）：Win+D 把桌面窗口抬进 topmost 带；我的自愈把墙从最小化恢复了，但恢复=回到原 Z 序槽位=在桌面**下面** → 「已恢复但被盖住」；点任务栏退出桌面态→桌面落底→墙可见。与用户描述逐字吻合
 - [2026-12-17] 修法=Markpad 实证方案：restore 后加 TOPMOST→NOTOPMOST 抬升（落到普通带顶=抬升桌面之上）；本机 Win10 22H2 写 ZTester 复现验证
 - [2026-12-17] 第三轮：Win11 复验失败定位（Markpad#957 同机制）；ZTester 六轮沙箱实验证明 Win10 沙箱不可信；落地「Markpad raise + walk 检测 + 离屏恢复 + windlog 飞行记录器」；构建 OK 冒烟 OK 0 残留；待用户 Win11 真机数据
+- [2026-12-17] 第四轮：用户 windlog 判读完成（Win11 抬 Progman + NOTOP 舞步振荡=闪+吞点击）→ sticky TOPMOST 方案落地；wptest 沙箱四阶段通过（修复有效/无持续误报/0残留）；发布待 push

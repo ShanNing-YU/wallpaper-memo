@@ -70,16 +70,18 @@ namespace WallpaperMemo
             ctTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
             ctTimer.Tick += (s, e) => { if (mode == "wallpaper") UpdateClickThrough(); };
             ctTimer.Start();
-            // 2026-12-17 round 3 (user Win11: wall gone after Win+D, returns only after
-            // clicking a taskbar item) => wall IS un-minimized by the repair but lands
-            // back UNDER the desktop layer that show-desktop raised (Markpad#957 exact
-            // symptom). Win10 sandbox could not faithfully reproduce the shell's z-band
-            // behavior (every SetWindowPos z-op on the WPF window silently no-ops there,
-            // while explorer's WorkerW moves fine), so this build = best-effort fix using
-            // the field-proven Markpad pattern (unminimize + raise, one-shot per episode,
-            // 1.5s cooldown, no z-war) + a flight recorder: every transition and fix
-            // attempt is logged to data/windlog.txt. If Win11 still fails, the log tells
-            // us exactly which window covers us and whether the raise worked.
+            // 2026-12-17 round 4 — the user's Win11 windlog.txt settled the mechanism:
+            // COVERED_BY **Progman** (Win11 raises Progman itself, not the WorkerW the
+            // Win10 sandbox uses), and the round-3 dance TOP->TOPMOST->NOTOP OSCILLATED:
+            // NOTOP drops us back into the ordinary band = under a topmost-band desktop,
+            // the shell re-raises, we re-raise... the log shows covered/clear cycles every
+            // 1.5s = the visible flicker, and covered phases swallowed clicks (input box
+            // "needs several clicks"). New design — band-aware, one-shot, stable:
+            //   covered  => promote to TOPMOST ONCE and stay (while the desktop is shown
+            //              everything else is minimized, so topmost covers nothing);
+            //   episode over (shell window sank to the bottom, OR the user came back to a
+            //   real app: foreground is a visible non-desktop window) => demote once with
+            //   NOTOPMOST and settle right below that app. No repeated fighting = no flicker.
             repairTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
             repairTimer.Tick += (s, e) =>
             {
@@ -92,7 +94,6 @@ namespace WallpaperMemo
                     WLog("OFFSCREEN rect=(" + rc.Left + "," + rc.Top + ") -> restoring to last good");
                     SetWindowPos(hwnd, HWND_TOP, lastGoodX, lastGoodY, 0, 0,
                         SWP_NOSIZE | SWP_NOACTIVATE | (lastGoodSet ? 0 : SWP_NOMOVE));
-                    RaiseAboveDesktop("offscreen-restore");
                     return;
                 }
                 if (rc.Right > rc.Left && rc.Bottom > rc.Top)
@@ -103,8 +104,46 @@ namespace WallpaperMemo
                 {
                     WLog("MINIMIZE_DETECTED rect=(" + rc.Left + "," + rc.Top + ") -> restore");
                     ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-                    RaiseAboveDesktop("iconic-restore");
+                    fixCooldownUntil = 0;   // let the walk promote on the very next tick
                     return;
+                }
+                if (stickyTopmost)
+                {
+                    // has the desktop-shown episode ended? Two signals:
+                    //  (a) the window that covered us sank back to desktop level
+                    //      (nothing below it, or only another desktop layer) — recorded
+                    //      at promotion, so it works whether Win11 raises Progman (user
+                    //      log) or Win10 raises a WorkerW (sandbox);
+                    //  (b) the user came back: foreground is a visible non-desktop window.
+                    bool coveringSank = false;
+                    if (coverHwnd == IntPtr.Zero) coveringSank = true;
+                    else
+                    {
+                        IntPtr nx = GetWindow(coverHwnd, GW_HWNDNEXT);
+                        if (nx == IntPtr.Zero) coveringSank = true;
+                        else
+                        {
+                            string nc = ClassOf(nx);
+                            coveringSank = nc == "Progman" || nc == "WorkerW";
+                        }
+                    }
+                    IntPtr fg = GetForegroundWindow();
+                    string fgc = fg == IntPtr.Zero ? "" : ClassOf(fg);
+                    bool fgDesktop = fgc == "Progman" || fgc == "WorkerW";
+                    bool fgMenu = fgc == "#32768";   // context menus are not "the user came back"
+                    bool fgReal = fg != IntPtr.Zero && fg != hwnd && !IsIconic(fg) && IsWindowVisible(fg);
+                    if (coveringSank || (fgReal && !fgDesktop && !fgMenu))
+                    {
+                        SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                        if (fgReal && !fgDesktop && !fgMenu)
+                            SetWindowPos(hwnd, fg, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); // settle right below the app they returned to
+                        stickyTopmost = false;
+                        coverHwnd = IntPtr.Zero;
+                        coveredLogged = false;
+                        fixCooldownUntil = Environment.TickCount + 1500;   // no instant re-promotion blip
+                        WLog("DEMOTED reason=" + (coveringSank ? "covering-sank" : "fg=" + fgc));
+                    }
+                    return;   // sticky: promotion is one-shot, never re-fought => no flicker
                 }
                 if (Environment.TickCount < fixCooldownUntil) return;
                 // read-only walk: does a desktop-layer window sit above us?
@@ -122,13 +161,10 @@ namespace WallpaperMemo
                 if (desktopAbove != IntPtr.Zero)
                 {
                     if (!coveredLogged) { WLog("COVERED_BY " + ClassOf(desktopAbove) + " steps=" + guard); coveredLogged = true; }
-                    else WLog("STILL_COVERED");
-                    RaiseAboveDesktop("covered-walk");
-                }
-                else if (coveredLogged)
-                {
-                    WLog("NO_LONGER_COVERED");
-                    coveredLogged = false;
+                    SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                    stickyTopmost = true;
+                    coverHwnd = desktopAbove;   // remember the layer that covered us (demote when it sinks)
+                    WLog("PROMOTED_TOPMOST");
                 }
             };
             repairTimer.Start();
@@ -140,21 +176,10 @@ namespace WallpaperMemo
 
         System.Windows.Threading.DispatcherTimer ctTimer;
         System.Windows.Threading.DispatcherTimer repairTimer;   // Win+D self-heal (wallpaper mode only)
-        long fixCooldownUntil;      // throttle raise attempts (no z-war), Environment.TickCount based
+        long fixCooldownUntil;      // throttle walk/promotion attempts, Environment.TickCount based
         bool coveredLogged;         // transition flag for the flight recorder
-
-        // Markpad#957 field-proven raise pattern, one-shot per covered episode:
-        // TOP (top of ordinary band) -> TOPMOST (in case the desktop layer was raised
-        // into the topmost band) -> NOTOPMOST (settle back to top of ordinary band).
-        // All NOACTIVATE: the wall must never steal the keyboard.
-        void RaiseAboveDesktop(string reason)
-        {
-            fixCooldownUntil = Environment.TickCount + 1500;
-            bool r1 = SetWindowPos(hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-            bool r2 = SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-            bool r3 = SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-            WLog("RAISE(" + reason + ") TOP=" + r1 + " TOPMOST=" + r2 + " NOTOP=" + r3);
-        }
+        bool stickyTopmost;         // round-4 invariant: topmost ONLY while the desktop-shown episode is active
+        IntPtr coverHwnd;           // the desktop-layer window that covered us (episode anchor)
 
         // flight recorder for the Win+D investigation: data/windlog.txt next to the exe.
         // Events only (transitions + fix attempts), never per-tick; rotates at 64KB.
@@ -203,6 +228,13 @@ namespace WallpaperMemo
         static extern int GetClassName(IntPtr hWnd, System.Text.StringBuilder buf, int max);
         const int SW_SHOWNOACTIVATE = 4;
         const int GW_HWNDPREV = 3;               // z-order: toward the TOP
+        const int GW_HWNDNEXT = 2;               // z-order: toward the BOTTOM
+        [DllImport("user32.dll")]
+        static extern IntPtr GetShellWindow();
+        [DllImport("user32.dll")]
+        static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")]
+        static extern bool IsWindowVisible(IntPtr hWnd);
         const uint SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOACTIVATE = 0x10;
         static readonly System.Text.StringBuilder clsSb = new System.Text.StringBuilder(64);
         [StructLayout(LayoutKind.Sequential)]
