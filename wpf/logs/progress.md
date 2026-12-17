@@ -44,3 +44,5 @@
 - [2026-12-17] 修复完成：8 bug + 2 小项（Todos/Shell/Rules/PetStage/Remind/Program/Tray 七文件），新增 tests/ToastTest.cs
 - [2026-12-17] 验证全绿：ToastTest 双向、单实例 T1/T2 实测、探针矩阵、三皮肤渲染+vision 自检、iconrender
 - [2026-12-17] 本地 commit（不 push 等验收）；Memo.exe 放 wpf/（gitignored）；临时测试目录已清
+- [2026-12-17] Win+D 修复：Wallpaper.cs ctTimer 加 IsIconic→SW_SHOWNOACTIVATE 自愈（壁纸模式专属），实测 40-120ms 恢复、普通模式行为不变、无错误日志
+- [2026-12-17] 新版 Memo.exe 同步到仓库 wpf/；临时测试目录待清

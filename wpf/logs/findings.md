@@ -91,3 +91,10 @@
 ## 交付物
 - 修复版 Memo.exe → wpf/Memo.exe（gitignore 内，不入库）；源码改动已本地 commit（未 push，等用户验收）
 - tests/ToastTest.cs 入库（含编译命令注释，下轮回归直接复用）
+
+## Win+D 缩小贴壁纸窗口修复（2026-12-17 用户实测报告）
+- 用户报告：Win+D 会把贴壁纸模式的窗口缩小。排查结论：Win+D 的最小化**不走任何可拦截消息**（社区 Spy++ 实证无 WM_SYSCOMMAND/WM_WINDOWPOSCHANGING；本机合成按键 Win+D 也复现不了 shell 行为——keybd_event 注入不触发 shell 热键，对照组前台窗口全程未最小化）。
+- 方案对比：TopMost 能躲过 Win+D（Widget Launcher/画中画同款）但会让墙盖住所有应用窗口（Electron 版明确非置顶，否决）；SetWindowPlacement 实测无法解除最小化（否决）；**最终=修复式**：壁纸模式已有的 120ms ctTimer 顺路加 IsIconic 检查 → ShowWindow(SW_SHOWNOACTIVATE=4) 自动恢复，与底层消息机制无关，任何最小化路径都兜住。
+- 实测（windfix-test）：壁纸模式 path1 外部 ShowWindow 最小化→40ms 恢复；path2 SC_MINIMIZE 消息→120ms 恢复；普通模式两路径均保持最小化（行为不变）；清理 0 残留。
+- 已知取舍：恢复后窗口会拿到焦点（WPF 恢复时自动激活，SW_SHOWNOACTIVATE 也拦不住）——按 Win+D 后键盘焦点可能落到备忘录输入框，可接受（墙本身点击即用）。
+- 测试脚本教训×3：①MainWindowHandle 在 WSL→PowerShell 链路时好时坏，找窗口一律 EnumWindows+pid+可见+尺寸过滤 ②Add-Type 编译错被 >/dev/null 吞掉→假「no window」，脚本 stderr 必须留 ③PowerShell 输出是 utf-16le，iconv 转了再读。

@@ -51,8 +51,22 @@ namespace WallpaperMemo
             // global-cursor polling: a click-through window receives no MouseMove,
             // so the ONLY reliable way in/out of transparency is polling (Electron edition
             // uses the same design). Timer runs only in wallpaper mode.
+            // 2026-12-17 user: Win+D must NOT shrink the wallpaper wall. Research + live
+            // test showed the shell's show-desktop minimize arrives through NO interceptable
+            // message (no WM_SYSCOMMAND, no WM_WINDOWPOSCHANGING — community Spy++ work and
+            // a synthetic-key test on this machine both confirm), and WS_EX_TOPMOST would
+            // "fix" it only by making the wall cover every app window (rejected: the Electron
+            // edition deliberately runs non-topmost). So: repair instead of prevent — the
+            // 120ms tick already runs in wallpaper mode, one IsIconic check rides along for
+            // free and catches ANY minimize path; SW_SHOWNOACTIVATE un-minimizes (verified:
+            // SetWindowPlacement does NOT). Normal mode keeps standard Win+D behavior.
             ctTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
-            ctTimer.Tick += (s, e) => { if (mode == "wallpaper") UpdateClickThrough(); };
+            ctTimer.Tick += (s, e) =>
+            {
+                if (mode != "wallpaper") return;
+                UpdateClickThrough();
+                if (hwnd != IntPtr.Zero && IsIconic(hwnd)) ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+            };
             ctTimer.Start();
 
             var st = Store.Read<Settings>("settings.json", new Settings());
@@ -64,6 +78,11 @@ namespace WallpaperMemo
 
         [DllImport("user32.dll")]
         static extern bool GetCursorPos(out POINT p);
+        [DllImport("user32.dll")]
+        static extern bool IsIconic(IntPtr hWnd);
+        [DllImport("user32.dll")]
+        static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+        const int SW_SHOWNOACTIVATE = 4;
         [StructLayout(LayoutKind.Sequential)]
         public struct POINT { public int X, Y; }
 
