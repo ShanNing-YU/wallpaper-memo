@@ -118,3 +118,14 @@
 - normal 皮肤 vision 评审 6.5/10，可执行项与既有决策冲突项分开列（交用户拍板，不擅自改）：
   - 可改小项：①「建 x/x」时间戳灰字对比度偏低（alpha 130）②待办徽章金色与置顶暖色底撞色 ③卡片间距呼吸感（当前密度是 12-12 起用户验收过的紧凑风格，动=改方向）
   - 不建议动：子项手风琴展开（=新功能，违反 lite「不新增模块」定位；现状 tooltip 显示是 Electron 移植保真）、回收站条样式（Electron 同款布局）、提醒 chips 三色语义（12-16 用户验收过的设计）
+
+## 第三轮：Win+D Win11 真机复验失败 → 尽力修复 + 飞行记录器（2026-12-17）
+- 用户 Win11 实测：Win+D 后墙消失，点任务栏最小化项才出来 → 与 Markpad#957 症状逐字吻合：墙被最小化→自愈恢复了→但恢复落回原 Z 槽位=在被抬升的桌面层**下面**→「已恢复但被盖住」；点任务栏退出桌面态→桌面落底→墙可见。
+- Win10 沙箱复现折腾（ZTester 六轮）：Progman 抬不动（特殊窗口）/图标 WorkerW 可抬（SetWindowPos TOP）/PostMessage WM_USER+83 触发不了真实 show-desktop/合成按键无效——**且该沙箱里 app 窗口对一切 Z 操作行为不一致**（TOPMOST 位置位但 Z 链不动、BOTTOM 动过一次、insert-after 从不动、位置移动正常；跨进程与进程内结果互相矛盾）→ 沙箱不可信，本地证明路线终止。
+- 最终方案（尽力修复 + 真机取证）：
+  1. iconic→SW_SHOWNOACTIVATE 恢复（已证有效）+ Markpad 实证 raise 序列 TOP→TOPMOST→NOTOP（全 NOACTIVATE 不抢焦点），每事件一次性 + 1.5s cooldown 防 Z 战争
+  2. 只读 walk 检测「桌面层在我上面」：COVERED_BY(类名+步数)/STILL_COVERED/NO_LONGER_COVERED 全记录
+  3. 离屏移动变体（SO#65028303 的 -32000）：检测+恢复 last-good rect
+  4. **飞行记录器 data/windlog.txt**（64KB 轮转，只记事件）：MINIMIZE_DETECTED(带rect)/COVERED_BY/RAISE(三步返回值)/STILL_COVERED/NO_LONGER_COVERED/OFFSCREEN
+- 下一步数据驱动：Win11 真机按 Win+D 后看 windlog——若 STILL_COVERED 持续→按 COVERED_BY 的真实窗口做 band-aware 修复（覆盖期间保持 TOPMOST、解除后降回）；若连 MINIMIZE_DETECTED 都没有→Win11 用的是别的机制（DWM cloak 等），下轮加 DwmGetWindowAttribute 探针。
+- 教训：WPF 窗口在沙箱里的 Z 行为不可复现真实 shell 状态时，停止猜测式修复，改「尽力修+全量遥测」一轮拿数据。

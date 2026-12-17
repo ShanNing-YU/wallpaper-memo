@@ -31,6 +31,10 @@ namespace WallpaperMemo
         const int GWL_EXSTYLE = -20;
         const int WS_EX_TRANSPARENT = 0x20;
         const int WS_EX_LAYERED = 0x80000;
+        const int WS_EX_TOPMOST = 0x8;
+        static readonly IntPtr HWND_TOP = new IntPtr(0);
+        static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
+        static readonly IntPtr HWND_NOTOPMOST = new IntPtr(-2);
         const uint MOD_ALT = 0x1;
         const uint VK_N = 0x4E;
 
@@ -66,11 +70,66 @@ namespace WallpaperMemo
             ctTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
             ctTimer.Tick += (s, e) => { if (mode == "wallpaper") UpdateClickThrough(); };
             ctTimer.Start();
+            // 2026-12-17 round 3 (user Win11: wall gone after Win+D, returns only after
+            // clicking a taskbar item) => wall IS un-minimized by the repair but lands
+            // back UNDER the desktop layer that show-desktop raised (Markpad#957 exact
+            // symptom). Win10 sandbox could not faithfully reproduce the shell's z-band
+            // behavior (every SetWindowPos z-op on the WPF window silently no-ops there,
+            // while explorer's WorkerW moves fine), so this build = best-effort fix using
+            // the field-proven Markpad pattern (unminimize + raise, one-shot per episode,
+            // 1.5s cooldown, no z-war) + a flight recorder: every transition and fix
+            // attempt is logged to data/windlog.txt. If Win11 still fails, the log tells
+            // us exactly which window covers us and whether the raise worked.
             repairTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
             repairTimer.Tick += (s, e) =>
             {
-                if (mode == "wallpaper" && hwnd != IntPtr.Zero && IsIconic(hwnd))
+                if (mode != "wallpaper" || hwnd == IntPtr.Zero) return;
+                RECT rc;
+                GetWindowRect(hwnd, out rc);
+                if (rc.Left <= -30000 || rc.Top <= -30000)
+                {
+                    // off-screen variant (SO#65028303): show-desktop moved us to -32000
+                    WLog("OFFSCREEN rect=(" + rc.Left + "," + rc.Top + ") -> restoring to last good");
+                    SetWindowPos(hwnd, HWND_TOP, lastGoodX, lastGoodY, 0, 0,
+                        SWP_NOSIZE | SWP_NOACTIVATE | (lastGoodSet ? 0 : SWP_NOMOVE));
+                    RaiseAboveDesktop("offscreen-restore");
+                    return;
+                }
+                if (rc.Right > rc.Left && rc.Bottom > rc.Top)
+                {
+                    lastGoodX = rc.Left; lastGoodY = rc.Top; lastGoodSet = true;
+                }
+                if (IsIconic(hwnd))
+                {
+                    WLog("MINIMIZE_DETECTED rect=(" + rc.Left + "," + rc.Top + ") -> restore");
                     ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+                    RaiseAboveDesktop("iconic-restore");
+                    return;
+                }
+                if (Environment.TickCount < fixCooldownUntil) return;
+                // read-only walk: does a desktop-layer window sit above us?
+                IntPtr desktopAbove = IntPtr.Zero;
+                IntPtr w = GetWindow(hwnd, GW_HWNDPREV);
+                int guard = 0;
+                while (w != IntPtr.Zero && guard++ < 250)
+                {
+                    clsSb.Clear();
+                    GetClassName(w, clsSb, 64);
+                    string c = clsSb.ToString();
+                    if (c == "WorkerW" || c == "Progman") { desktopAbove = w; break; }
+                    w = GetWindow(w, GW_HWNDPREV);
+                }
+                if (desktopAbove != IntPtr.Zero)
+                {
+                    if (!coveredLogged) { WLog("COVERED_BY " + ClassOf(desktopAbove) + " steps=" + guard); coveredLogged = true; }
+                    else WLog("STILL_COVERED");
+                    RaiseAboveDesktop("covered-walk");
+                }
+                else if (coveredLogged)
+                {
+                    WLog("NO_LONGER_COVERED");
+                    coveredLogged = false;
+                }
             };
             repairTimer.Start();
 
@@ -81,14 +140,71 @@ namespace WallpaperMemo
 
         System.Windows.Threading.DispatcherTimer ctTimer;
         System.Windows.Threading.DispatcherTimer repairTimer;   // Win+D self-heal (wallpaper mode only)
+        long fixCooldownUntil;      // throttle raise attempts (no z-war), Environment.TickCount based
+        bool coveredLogged;         // transition flag for the flight recorder
 
+        // Markpad#957 field-proven raise pattern, one-shot per covered episode:
+        // TOP (top of ordinary band) -> TOPMOST (in case the desktop layer was raised
+        // into the topmost band) -> NOTOPMOST (settle back to top of ordinary band).
+        // All NOACTIVATE: the wall must never steal the keyboard.
+        void RaiseAboveDesktop(string reason)
+        {
+            fixCooldownUntil = Environment.TickCount + 1500;
+            bool r1 = SetWindowPos(hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            bool r2 = SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            bool r3 = SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            WLog("RAISE(" + reason + ") TOP=" + r1 + " TOPMOST=" + r2 + " NOTOP=" + r3);
+        }
+
+        // flight recorder for the Win+D investigation: data/windlog.txt next to the exe.
+        // Events only (transitions + fix attempts), never per-tick; rotates at 64KB.
+        static void WLog(string msg)
+        {
+            try
+            {
+                string p = System.IO.Path.Combine(Shell.DataLogDir(), "windlog.txt");
+                try
+                {
+                    if (System.IO.File.Exists(p) && new System.IO.FileInfo(p).Length > 65536)
+                        System.IO.File.Delete(p);
+                }
+                catch { }
+                System.IO.File.AppendAllText(p, DateTime.Now.ToString("HH:mm:ss.fff") + " " + msg + "\r\n");
+            }
+            catch { }
+        }
+
+        static readonly System.Text.StringBuilder clsSb2 = new System.Text.StringBuilder(64);
+        static string ClassOf(IntPtr h)
+        {
+            clsSb2.Clear();
+            GetClassName(h, clsSb2, 64);
+            return clsSb2.ToString();
+        }
+
+        int lastGoodX, lastGoodY;
+        bool lastGoodSet;
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct RECT { public int Left, Top, Right, Bottom; }
+        [DllImport("user32.dll")]
+        static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
         [DllImport("user32.dll")]
         static extern bool GetCursorPos(out POINT p);
         [DllImport("user32.dll")]
         static extern bool IsIconic(IntPtr hWnd);
         [DllImport("user32.dll")]
         static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+        [DllImport("user32.dll")]
+        static extern IntPtr GetWindow(IntPtr hWnd, int uCmd);
+        [DllImport("user32.dll")]
+        static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern int GetClassName(IntPtr hWnd, System.Text.StringBuilder buf, int max);
         const int SW_SHOWNOACTIVATE = 4;
+        const int GW_HWNDPREV = 3;               // z-order: toward the TOP
+        const uint SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOACTIVATE = 0x10;
+        static readonly System.Text.StringBuilder clsSb = new System.Text.StringBuilder(64);
         [StructLayout(LayoutKind.Sequential)]
         public struct POINT { public int X, Y; }
 
