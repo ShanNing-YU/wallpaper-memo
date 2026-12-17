@@ -143,3 +143,10 @@
 - insert-after 语义（实测钉死）：`SetWindowPos(h, X)` = h 落到 X **下方**（X precedes h）；要落到 X 上方必须锚 `GetWindow(X, GW_HWNDPREV)`。
 - 沙箱冒烟（wptest2 四阶段）：BUILD OK；最小化修复有效；TOPMOST_CLEARED（shellBottom/cameBack 两信号）触发正常；WPF 属性路径真把 topmostBit 置起来了；appAboveIconW 全程 True；0 残留 0 崩溃。稳态 COVERED/UNCOVERED 抖动=Win10 沙箱特有（1377758 WorkerW 常态罩顶+Progman 永不抬升）——用户 Win11 日志证明正常态干净，不迁移到真机判断。
 - Win11 侧待用户终验三点：①Win+D 墙留在桌面不闪 ②回应用/再按 Win+D 后墙沉回桌面级、不盖应用 ③输入框一遍点中。若仍有问题，windlog 的 COVERED_BY/TOPMOST_CLEARED 序列直接定位。
+
+## 第六轮：置顶「点了没变化」——探针翻案 + 真根因是反馈缺失（2026-12-17）
+- 用户报告：点置顶没反应。第一假设（TextBlock 无 Background 不可点）被 **HitTestProbe 双向探针推翻**：null Background 的 TextBlock 其字形盒**照样命中**（三点全中 TextBlock）；加 Transparent 不改变命中性。教训：WPF 命中行为必须探针实证，不能凭记忆断言（第一次探针还踩了「同进程第二窗口 InputHitTest 全 null」的坑——一进程一副本才拿到干净数据）。
+- **ClickProbe（引用 Memo.exe 打真实应用树）**证明处理链全程健康：pin 命中 TextBlock ✓ → RaiseEvent → 磁盘 pin=False→True + toast「已置顶」✓。点击链路没死。
+- **真根因=反馈缺失**：①点 📌 → TogglePin → Render() 重建卡片 → hover 动作行回到 Collapsed → **你刚点的 📌 立刻消失**②置顶的持久视觉=alpha 30（12%）暖色，几乎不可见③若该条已在顶部→无排序变化④Electron 原版有 `.t-pin.pinned{opacity:.9}`（**不 hover 也常显 📌**）——WPF 移植时丢了，动作行改成 hover-only 后置顶就没有任何常驻标识。
+- 修复：①时间行加**常驻金色「📌 已置顶」chip**（t.pin && !done；可点击取消置顶；自动化名「取消置顶:」）②MiniAct/title/remind/DoneHead 四处加 Background=Transparent（点击盒确定性加固——探针证明非必需但无害且对 12px 小目标更宽容；注释已按探针事实改写，不留错误归因）③ClickProbe 扩为全链验证：pin→chip 出现→chip 命中→chip 取消 pin→磁盘回写，全绿；渲染+vision 目检 chip 清晰无错位。
+- 探针入库：wpf/tests/{HitTestProbe.cs, ClickProbe.cs}（编译命令见 ClickProbe 头注释思路：/r:Memo.exe + WPF 引用；ClickProbe 需 exe 同目录 data/todos.json）。

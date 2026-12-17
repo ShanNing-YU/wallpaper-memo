@@ -427,6 +427,9 @@ namespace WallpaperMemo
                 Foreground = Theme.FgDimBrush,
                 FontSize = Ui.S(11),
                 Margin = new Thickness(4, 8, 0, 4),
+                // 2026-12-17 click-reliability hardening: Transparent background =
+                // deterministic click box for the collapse toggle (OnDoneHead).
+                Background = Brushes.Transparent,
             };
             listHost.Children.Add(TodoListPane);
             listHost.Children.Add(DoneHead);

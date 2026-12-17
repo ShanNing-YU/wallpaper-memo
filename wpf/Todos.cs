@@ -268,6 +268,11 @@ namespace WallpaperMemo
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(7, 0, 0, 0),
+                // 2026-12-17 click-reliability hardening: Transparent background =
+                // deterministic whole-box click target for the double-click edit
+                // below. Single clicks still bubble to the card (handler returns
+                // without Handled for ClickCount<2), so drag stays intact.
+                Background = Brushes.Transparent,
             };
             if (done) title.TextDecorations = TextDecorations.Strikethrough;
             if (t.subitems != null && t.subitems.Length > 0)
@@ -366,6 +371,29 @@ namespace WallpaperMemo
             grid.Children.Add(time);
 
             time.Children.Add(TimeChip("建 " + Fmt(t.createdAt)));
+            // 2026-12-17: persistent pin indicator. Electron had `.t-pin.pinned
+            // {opacity:.9}` — a pinned todo showed its 📌 WITHOUT hover. The WPF port
+            // dropped that (actions row is hover-only), so pinning produced almost no
+            // visible change: 12%-alpha tint + the 📌 you just clicked vanished when
+            // Render() rebuilt the card hidden again (user: "点击置顶，并没有什么变化").
+            // This gold chip is the standing proof + a big click target to unpin.
+            if (t.pin && !done)
+            {
+                var pinChip = new TextBlock
+                {
+                    Text = "📌 已置顶",
+                    FontSize = Ui.S(10.5),
+                    Foreground = Theme.GoldBrush,
+                    Cursor = Cursors.Hand,
+                    Padding = new Thickness(2, 0, 2, 1),
+                    Margin = new Thickness(0, 0, 8, 0),
+                    Background = Brushes.Transparent,
+                    ToolTip = "点击取消置顶",
+                };
+                System.Windows.Automation.AutomationProperties.SetName(pinChip, "取消置顶:" + t.title);
+                pinChip.MouseLeftButtonDown += (s, e) => { e.Handled = true; TogglePin(t); };
+                time.Children.Add(pinChip);
+            }
             if (!done)
             {
                 bool fired = t.remindFiredAt != null && t.remindFiredAt > 0;
@@ -380,6 +408,9 @@ namespace WallpaperMemo
                     Cursor = Cursors.Hand,
                     Padding = new Thickness(2, 0, 2, 1),
                     Margin = new Thickness(0, 0, 8, 0),
+                    // 2026-12-17 click-reliability hardening: Transparent background =
+                    // deterministic click box for opening the reminder editor.
+                    Background = Brushes.Transparent,
                     // CSS .remind: dashed accent underline -> clickable link feel
                     TextDecorations = fired ? null : new TextDecorationCollection
                     {
@@ -458,6 +489,14 @@ namespace WallpaperMemo
                 Margin = new Thickness(4, 0, 2, 0),
                 Cursor = Cursors.Hand,
                 ToolTip = tip,
+                // 2026-12-17 click-reliability hardening (probe-verified): a null-
+                // Background TextBlock hit-tests through its TEXT GLYPHS; an explicit
+                // Transparent background makes the whole layout box (padding and gaps
+                // included) a deterministic click target — matters for 12px glyphs
+                // like 📌/✕. (The "pin does nothing" report itself turned out to be
+                // invisible feedback, not dead clicks — HitTestProbe proved the glyph
+                // box was hittable; the real fix is the persistent pin chip in Render.)
+                Background = Brushes.Transparent,
             };
         }
 
