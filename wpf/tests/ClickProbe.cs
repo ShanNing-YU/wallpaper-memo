@@ -79,6 +79,48 @@ class ClickProbe
             Console.WriteLine("chip RaiseEvent: diskBefore=" + b4 + " diskAfter=" + DiskPinState());
         }
 
+        // 5. hidden feature (2026-12-17): hide via the hover-row 🙈, verify the item
+        //    leaves the pending pane, lands in HiddenListPane, disk keeps status=pending
+        //    + hidden=true (reminder-scanner safety), header shows 已隐藏(1); unhide back.
+        shell.Pane.Reload(true);
+        Pump(100);
+        var card3 = shell.TodoListPane.Children.Count > 0 ? shell.TodoListPane.Children[0] as FrameworkElement : null;
+        TextBlock hideAct = card3 != null ? FindByName(card3, "\u9690\u85cf:") : null;   // 隐藏:
+        Console.WriteLine("hide action found=" + (hideAct != null));
+        if (hideAct != null)
+        {
+            hideAct.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent });
+            Pump(300);
+            Console.WriteLine("after hide: pendingPane=" + shell.TodoListPane.Children.Count +
+                " hiddenPane=" + shell.HiddenListPane.Children.Count +
+                " head='" + shell.HiddenHead.Text + "' headVis=" + shell.HiddenHead.Visibility);
+            Console.WriteLine("disk after hide: " + DiskState());
+            // reminder-safety proof: apply Remind.cs's exact scan predicate to disk state
+            var all = Store.Read<List<Todo>>("todos.json", new List<Todo>());
+            long nowMs = Store.Now();
+            bool remindWouldFire = false;
+            foreach (var tt in all)
+                if (tt.deletedAt == null && tt.status == "pending" && tt.remindAt != null && tt.remindAt > 0
+                    && tt.remindAt <= nowMs && (tt.remindFiredAt == null || tt.remindFiredAt == 0))
+                    remindWouldFire = true;
+            Console.WriteLine("reminder would fire while hidden: " + remindWouldFire + "  [test todo has remindAt=90s ago]");
+            // restore: the hidden card's ↩ action
+            shell.Pane.Reload(true);
+            Pump(100);
+            var hiddenCard = shell.HiddenListPane.Children.Count > 0 ? shell.HiddenListPane.Children[0] as FrameworkElement : null;
+            TextBlock unhideAct = hiddenCard != null ? FindByName(hiddenCard, "\u6062\u590d:") : null;   // 恢复:
+            Console.WriteLine("unhide action found=" + (unhideAct != null));
+            if (unhideAct != null)
+            {
+                unhideAct.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent });
+                Pump(300);
+                Console.WriteLine("after unhide: pendingPane=" + shell.TodoListPane.Children.Count +
+                    " hiddenPane=" + shell.HiddenListPane.Children.Count +
+                    " headVis=" + shell.HiddenHead.Visibility);
+                Console.WriteLine("disk after unhide: " + DiskState());
+            }
+        }
+
         // 3. hit map: input box center
         Point ib = shell.TodoInput.TransformToVisual((Visual)content).Transform(new Point(shell.TodoInput.ActualWidth / 2, 5));
         Console.WriteLine("hit at input box: " + Describe(content.InputHitTest(ib)));
@@ -91,6 +133,14 @@ class ClickProbe
         var todos = Store.Read<List<Todo>>("todos.json", new List<Todo>());
         foreach (var t in todos) if (t.status == "pending" && t.deletedAt == null) return t.pin;
         return false;
+    }
+
+    static string DiskState()
+    {
+        var todos = Store.Read<List<Todo>>("todos.json", new List<Todo>());
+        if (todos.Count == 0) return "empty";
+        var t = todos[0];
+        return "status=" + t.status + " hidden=" + t.hidden + " pin=" + t.pin;
     }
 
     static string Describe(object hit)
